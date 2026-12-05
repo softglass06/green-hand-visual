@@ -19,7 +19,12 @@
     <div class="badges"><span>本地离线</span><span>数据不上传</span><span>自动推荐图表</span><span>可导出 PNG / CSV</span></div>
   </header>
 
-  <div class="steps">
+  <div class="modes">
+    <button class="mode-btn active" id="modeTable">📊 表格数据</button>
+    <button class="mode-btn" id="modeText">📝 文本分析</button>
+  </div>
+
+  <div class="steps" id="tableMode">
     <section class="card">
       <h2><span class="stepno">1</span> 数据来源 <span class="tagline">拖入或选择文件，支持 .xlsx .xls .csv .tsv .txt .json</span></h2>
       <div id="drop" class="drop">
@@ -130,6 +135,106 @@
     </section>
   </div>
 
+  <div id="textMode" style="display:none">
+    <div class="tlayout">
+      <div class="tcol-left">
+        <section class="card">
+          <h2><span class="stepno">1</span> 文本内容 <span class="tagline">粘贴文本，或上传 txt / md / docx（可多选做聚类）</span></h2>
+          <textarea id="textInput" placeholder="把文本粘贴到这里，或上传本地 txt / md / csv / json / docx 文件…"></textarea>
+          <div class="row">
+            <label class="filebtn">上传文件<input type="file" id="textFile" accept=".txt,.md,.csv,.json,.docx" multiple hidden></label>
+            <button id="textSample" class="ghost">载入示例</button>
+            <button id="textClear" class="ghost">清空</button>
+          </div>
+          <button id="textAnalyze" class="primary block">开始分析</button>
+          <div id="textFileNote" class="hint"></div>
+        </section>
+
+        <section class="card">
+          <h2><span class="stepno">2</span> 提取参数</h2>
+          <div class="ctl"><label>候选词上限 <b id="wordTopNVal">60</b></label><input type="range" id="wordTopN" min="10" max="120" step="5" value="60"></div>
+          <div class="ctl"><label>最低词频 <b id="minCountVal">1</b></label><input type="range" id="minCount" min="1" max="10" step="1" value="1"></div>
+          <div class="ctl"><label>最短词长 <b id="minLenVal">2</b></label><input type="range" id="minLen" min="1" max="4" step="1" value="2"></div>
+          <label class="check"><input type="checkbox" id="usePos" checked> 用词性过滤虚词、标点、数词</label>
+        </section>
+
+        <section class="card">
+          <h2><span class="stepno">3</span> 手动干预</h2>
+          <div class="row">
+            <input type="text" id="addWord" placeholder="补充关键词，如 低空经济">
+            <input type="number" id="addWeight" class="mini" min="1" placeholder="权重">
+            <button id="addBtn" class="primary">添加</button>
+          </div>
+          <div class="row">
+            <input type="text" id="blockWord" placeholder="屏蔽不想出现的词">
+            <button id="blockBtn" class="ghost">屏蔽</button>
+          </div>
+          <div id="blockList" class="tags"></div>
+        </section>
+
+        <details class="card">
+          <summary>4 · 停用词表 / 行业词典</summary>
+          <p class="hint">一行一个词。停用词会被直接剔除；行业词典让新词、人名、机构名被完整切出，修改后点「保存并重新分析」生效。</p>
+          <label class="lbl">停用词表</label>
+          <textarea id="stopText" class="small"></textarea>
+          <label class="lbl">行业词典（自定义词）</label>
+          <textarea id="dictText" class="small" placeholder="低空经济&#10;专精特新&#10;具身智能"></textarea>
+          <div class="row">
+            <button id="applyDict" class="ghost">保存并重新分析</button>
+            <button id="resetDict" class="ghost">恢复默认停用词</button>
+            <button id="exportDict" class="ghost">导出词典</button>
+            <button id="importDict" class="ghost">导入词典</button>
+          </div>
+          <input type="file" id="dictFile" accept=".txt,.json" hidden>
+        </details>
+      </div>
+
+      <div class="tcol-right">
+        <section class="card">
+          <div class="cardhead">
+            <h2>关键词排行 <span id="sentimentBadge" class="stat"></span></h2>
+            <div class="row tight">
+              <select id="kwMetric"><option value="count">按词频</option><option value="weight">按 TF-IDF</option></select>
+            </div>
+          </div>
+          <div id="kwChart" class="kwchart"></div>
+          <div class="table-wrap" style="max-height:220px"><table class="preview" id="kwTable"></table></div>
+        </section>
+
+        <section class="card">
+          <div class="cardhead">
+            <h2>候选关键词 <span id="wordStat" class="stat"></span></h2>
+            <div class="row tight">
+              <button id="selAll" class="ghost xs">全选</button>
+              <button id="selNone" class="ghost xs">全不选</button>
+              <button id="selInv" class="ghost xs">反选</button>
+              <button id="resetW" class="ghost xs">重置权重</button>
+            </div>
+          </div>
+          <div id="wordList" class="wordlist"><div class="empty">先在左侧粘贴文本并点击「开始分析」</div></div>
+        </section>
+
+        <section class="card">
+          <div class="cardhead">
+            <h2>词云预览</h2>
+            <div class="row tight">
+              <select id="cloudPalette"><option value="0">配色 · 缤纷</option><option value="1">配色 · 暖阳</option><option value="2">配色 · 冷蓝</option><option value="3">配色 · 青绿</option></select>
+              <select id="cloudShape"><option value="circle">圆形</option><option value="square">方形</option><option value="diamond">菱形</option><option value="star">星形</option></select>
+              <button id="cloudPng" class="primary xs">导出 PNG</button>
+              <button id="cloudCsv" class="ghost xs">导出词表</button>
+            </div>
+          </div>
+          <div class="canvas-wrap"><canvas id="cloud"></canvas><div id="cloudHint" class="canvas-hint">尚未生成词云</div></div>
+        </section>
+
+        <section class="card" id="clusterCard" style="display:none">
+          <h2>主题聚类（多篇文本）</h2>
+          <div id="clusterBox"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <footer>
     <span>本地离线 · 数据只在本机浏览器内处理，不会上传</span>
     <span>图表：ECharts · 表格解析：SheetJS · 小白可视化 P2</span>
@@ -150,5 +255,10 @@
 <script src="js/export.js"></script>
 <script src="js/import.js"></script>
 <script src="js/main.js"></script>
+<script src="vendor/segmentit.js"></script>
+<script src="vendor/wordcloud2.min.js"></script>
+<script src="vendor/mammoth.browser.min.js"></script>
+<script src="js/nlp.js"></script>
+<script src="js/text.js"></script>
 </body>
 </html>

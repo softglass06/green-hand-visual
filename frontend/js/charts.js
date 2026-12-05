@@ -269,6 +269,47 @@
     return chart;
   }
 
+  /** 词云渲染（wordcloud2.js）。list = [[word, weight], ...]，opts = { palette, shape, backgroundColor } */
+  function renderWordcloud(canvas, list, opts) {
+    opts = opts || {};
+    if (typeof WordCloud === "undefined") throw new Error("词云组件未加载");
+    var pal = opts.palette || palette();
+    var dpr = Math.min((typeof window !== "undefined" && window.devicePixelRatio) || 1, 2);
+    var maxW = 1;
+    for (var i = 0; i < list.length; i++) if (list[i][1] > maxW) maxW = list[i][1];
+    WordCloud(canvas, {
+      list: list,
+      gridSize: Math.round(8 * dpr),
+      weightFactor: function (size) { return (Math.pow(size / maxW, 0.6) * 58 + 13) * dpr; },
+      fontFamily: '"Microsoft YaHei","PingFang SC","SimHei",sans-serif',
+      fontWeight: 600,
+      color: function () { return pal[Math.floor(Math.random() * pal.length)]; },
+      backgroundColor: opts.backgroundColor || "#111620",
+      rotateRatio: 0,
+      shape: opts.shape || "circle",
+      drawOutOfBound: false,
+      shrinkToFit: true,
+      minFontSize: 11 * dpr,
+      wait: 0,
+      clearCanvas: true,
+    });
+  }
+
+  /** 关键词排行（横向条形图）的 ECharts option。rows = [{ name, value }] */
+  function keywordBarOption(rows) {
+    var c = themeColors();
+    rows = rows || [];
+    return {
+      backgroundColor: "transparent",
+      color: palette(),
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      grid: { left: 8, right: 30, top: 10, bottom: 0, containLabel: true },
+      xAxis: { type: "value", axisLabel: { color: c.dim }, splitLine: { lineStyle: { color: c.split } } },
+      yAxis: { type: "category", data: rows.map(function (r) { return r.name; }).reverse(), axisLabel: { color: c.dim }, axisLine: { lineStyle: { color: c.line } } },
+      series: [{ type: "bar", data: rows.map(function (r) { return r.value; }).reverse(), barMaxWidth: 20 }],
+    };
+  }
+
   Viz.charts = {
     PALETTES: PALETTES,
     THEMES: THEMES,
@@ -281,5 +322,7 @@
     buildSpec: buildSpec,
     toEChartsOption: toEChartsOption,
     render: render,
+    renderWordcloud: renderWordcloud,
+    keywordBarOption: keywordBarOption,
   };
 })(typeof self !== "undefined" ? self : globalThis);

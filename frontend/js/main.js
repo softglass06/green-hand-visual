@@ -430,6 +430,17 @@
     $("nextPage").addEventListener("click", function () { state.page++; renderPreview(); });
 
     refreshTplList();
+
+    // 模式切换（表格 / 文本）
+    $("modeTable").addEventListener("click", function () { switchMode("table"); });
+    $("modeText").addEventListener("click", function () { switchMode("text"); });
+    function switchMode(m) {
+      $("modeTable").classList.toggle("active", m === "table");
+      $("modeText").classList.toggle("active", m === "text");
+      $("tableMode").style.display = m === "table" ? "" : "none";
+      $("textMode").style.display = m === "text" ? "" : "none";
+      if (m === "table" && state.chart) setTimeout(function () { state.chart.resize(); }, 60);
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
