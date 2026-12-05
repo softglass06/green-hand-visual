@@ -1,4 +1,4 @@
-/* main.js —— 界面交互：把导入、预览、出图、埋点串起来。 */
+/* main.js —— 界面交互：导入、清洗操作链、推荐、出图、仪表盘、埋点。 */
 (function (root) {
   "use strict";
   var Viz = (root.Viz = root.Viz || {});
@@ -7,18 +7,19 @@
   var $ = function (id) { return document.getElementById(id); };
 
   var TYPE_NAMES = {
-    categorical: ["分类", "cat"],
-    numeric: ["数值", "num"],
-    datetime: ["日期", "date"],
-    percent: ["百分比", "pct"],
-    currency: ["金额", "cur"],
-    text: ["文本", ""],
-    mixed: ["混合", "mix"],
+    categorical: ["分类", "cat"], numeric: ["数值", "num"], datetime: ["日期", "date"],
+    percent: ["百分比", "pct"], currency: ["金额", "cur"], text: ["文本", ""], mixed: ["混合", "mix"],
   };
+  var TPL_KEY = "viz-dashboards";
 
   var state = {
-    dataset: null,
-    chart: null,
+    raw: null,        // 原始 Dataset（上传后未清洗）
+    cleaned: null,    // 清洗后的 Dataset（供预览/出图）
+    chain: [],        // 清洗操作链
+    previewLog: [],   // 预览 diff（每步会做什么）
+    spec: null,       // 当前图表 spec
+    chart: null,      // 当前图表实例
+    dashboard: [],    // 大屏：[{ spec }]
     page: 1,
     pageSize: 50,
     lastFile: null,
@@ -27,7 +28,6 @@
   function esc(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-
   function showError(message, detail) {
     var t = $("toast");
     var html = "<div>" + esc(message) + "</div>";
@@ -38,18 +38,19 @@
     showError._t = setTimeout(function () { t.style.display = "none"; }, 6000);
   }
   function clearError() { $("toast").style.display = "none"; }
-
-  function baseName(name) {
-    return (name || "数据").replace(/\.[^.]+$/, "");
-  }
+  function baseName(name) { return (name || "数据").replace(/\.[^.]+$/, ""); }
 
   function logEvent(action, choice) {
-    if (!state.dataset) return;
-    var features = Viz.ml.extractFeatures(state.dataset);
-    Viz.personal.logEvent({ features: features, action: action, choice: choice });
+    if (!state.cleaned) return;
+    Viz.personal.logEvent({ features: Viz.ml.extractFeatures(state.cleaned), action: action, choice: choice });
   }
 
-  // ---------- 载入文件 ----------
+  function findOp(id) {
+    for (var i = 0; i < state.chain.length; i++) if (state.chain[i].id === id) return state.chain[i];
+    return null;
+  }
+
+  // ---------- 载入 ----------
   function loadFile(file) {
     if (!file) return;
     clearError();
@@ -59,20 +60,16 @@
     $("reparse").disabled = true;
 
     Viz.import.parseFile(file).then(function (ds) {
-      state.dataset = ds;
+      state.raw = ds;
       Viz.analyze.inferTypes(ds);
-      state.page = 1;
+      state.chain = Viz.clean.buildDefaultChain(ds);
       $("fileName").textContent = file.name;
-      var enc = ds.meta.encoding ? " · 编码 " + ds.meta.encoding : "";
-      var sheet = ds.meta.sheetName ? " · 工作表「" + ds.meta.sheetName + "」" : "";
-      $("importHint").textContent = "已载入 " + ds.rows.length + " 行 × " + ds.columns.length + " 列" + enc + sheet;
       if (ds.meta.encoding === "utf-8") $("encoding").value = "utf-8";
       else if (ds.meta.encoding === "gb18030") $("encoding").value = "gb18030";
       else $("encoding").value = "";
       $("reparse").disabled = false;
-      renderPreview();
-      populateSelects();
-      autoRender();
+      applyCleanChain();
+      $("importHint").textContent = "原始 " + ds.rows.length + " 行 × " + ds.columns.length + " 列 · 清洗后 " + state.cleaned.rows.length + " 行";
     }).catch(function (err) {
       $("fileName").textContent = "解析失败";
       showError("文件解析失败，请确认格式正确后重试", err.message);
@@ -86,20 +83,94 @@
     if (enc) opts.encoding = enc;
     $("fileName").textContent = "正在重新解析 " + state.lastFile.name + " …";
     Viz.import.parseFile(state.lastFile, opts).then(function (ds) {
-      state.dataset = ds;
+      state.raw = ds;
       Viz.analyze.inferTypes(ds);
-      state.page = 1;
+      state.chain = Viz.clean.buildDefaultChain(ds);
       $("fileName").textContent = state.lastFile.name;
-      $("importHint").textContent = "已载入 " + ds.rows.length + " 行 × " + ds.columns.length + " 列（编码 " + (ds.meta.encoding || "—") + "）";
-      renderPreview();
-      populateSelects();
-      autoRender();
+      applyCleanChain();
+      $("importHint").textContent = "原始 " + ds.rows.length + " 行 · 清洗后 " + state.cleaned.rows.length + " 行（编码 " + (ds.meta.encoding || "—") + "）";
     }).catch(function (err) { showError("重新解析失败", err.message); });
+  }
+
+  // ---------- 清洗 ----------
+  function previewChain() {
+    var forced = state.chain.map(function (op) { return Object.assign({}, op, { enabled: true }); });
+    return Viz.clean.applyChain(state.raw, forced).log;
+  }
+
+  function applyCleanChain() {
+    state.cleaned = Viz.clean.applyChain(state.raw, state.chain).dataset;
+    Viz.analyze.inferTypes(state.cleaned);
+    state.previewLog = previewChain();
+    state.page = 1;
+    renderCleanList();
+    renderPreview();
+    populateSelects();
+    autoRender();
+  }
+
+  function renderCleanList() {
+    var box = $("cleanList");
+    var logMap = {};
+    (state.previewLog || []).forEach(function (l) { logMap[l.id] = l.diff; });
+    var stratNames = { zero: "填 0", mean: "填均值", drop: "删行" };
+
+    box.innerHTML = state.chain.map(function (op) {
+      var meta = Viz.clean.OP_META[op.type] || { name: op.type, desc: "", safe: true };
+      var diff = logMap[op.id];
+      var sum = diff ? Viz.clean.describeDiff(op.type, diff) : "";
+      var tag = meta.safe ? '<span class="ctag safe">自动</span>' : '<span class="ctag agg">需确认</span>';
+      var extra = "";
+      if (op.type === "fillMissing") {
+        var tgt = op.params && op.params.targetColumn;
+        var strat = (op.params && op.params.strategy) || "zero";
+        extra = '<select class="f-target">' + state.cleaned.columns.map(function (c) {
+          return '<option value="' + c.key + '"' + (c.key === tgt ? " selected" : "") + ">" + esc(c.name) + "</option>";
+        }).join("") + "</select>";
+        extra += '<select class="f-strat">' + Object.keys(stratNames).map(function (s) {
+          return '<option value="' + s + '"' + (s === strat ? " selected" : "") + ">" + stratNames[s] + "</option>";
+        }).join("") + "</select>";
+      }
+      return '<div class="clean-item' + (op.enabled ? "" : " off") + (meta.safe ? "" : " agg") + '" data-id="' + op.id + '">'
+        + '<input type="checkbox" class="cchk"' + (op.enabled ? " checked" : "") + ">"
+        + '<span class="cname">' + meta.name + "</span>"
+        + extra
+        + '<span class="cdesc">' + meta.desc + "</span>"
+        + '<span class="csum' + (sum ? "" : " gray") + '">' + (sum || "（无变化）") + "</span>"
+        + tag + "</div>";
+    }).join("");
+
+    box.querySelectorAll(".cchk").forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        var op = findOp(cb.closest(".clean-item").getAttribute("data-id"));
+        if (!op) return;
+        op.enabled = cb.checked;
+        applyCleanChain();
+        logEvent("cleanStep", op.type + (op.enabled ? ":on" : ":off"));
+      });
+    });
+    box.querySelectorAll(".f-target").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var op = findOp(sel.closest(".clean-item").getAttribute("data-id"));
+        if (!op) return;
+        op.targetColumn = sel.value;
+        op.params.targetColumn = sel.value;
+        applyCleanChain();
+      });
+    });
+    box.querySelectorAll(".f-strat").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var op = findOp(sel.closest(".clean-item").getAttribute("data-id"));
+        if (!op) return;
+        op.params.strategy = sel.value;
+        applyCleanChain();
+      });
+    });
   }
 
   // ---------- 预览 ----------
   function renderPreview() {
-    var ds = state.dataset;
+    var ds = state.cleaned;
     if (!ds) return;
     var totalPages = Math.max(1, Math.ceil(ds.rows.length / state.pageSize));
     if (state.page > totalPages) state.page = totalPages;
@@ -108,16 +179,15 @@
 
     var head = "<tr>" + ds.columns.map(function (c) {
       var t = TYPE_NAMES[c.type] || ["文本", ""];
-      return "<th>" + esc(c.name) + "<span class=\"tbadge " + t[1] + "\">" + t[0] + "</span></th>";
+      return "<th>" + esc(c.name) + '<span class="tbadge ' + t[1] + '">' + t[0] + "</span></th>";
     }).join("") + "</tr>";
-
     var body = "";
     for (var i = start; i < end; i++) {
       var row = ds.rows[i];
       body += "<tr>" + ds.columns.map(function (c) {
         var v = row[c.key];
         var s = v == null ? "" : String(v);
-        return "<td title=\"" + esc(s) + "\">" + esc(s) + "</td>";
+        return '<td title="' + esc(s) + '">' + esc(s) + "</td>";
       }).join("") + "</tr>";
     }
     $("previewTable").innerHTML = head + body;
@@ -129,26 +199,9 @@
   }
 
   // ---------- 下拉 ----------
-  function populateSelects() {
-    var ds = state.dataset;
-    if (!ds) return;
-    var xSel = $("xCol"), ySel = $("yCol");
-    var prevX = xSel.value, prevY = ySel.value;
-    xSel.innerHTML = "";
-    ySel.innerHTML = "";
-    ds.columns.forEach(function (c) {
-      var t = TYPE_NAMES[c.type] || ["文本", ""];
-      xSel.appendChild(makeOpt(c.key, c.name + "（" + t[0] + "）"));
-      ySel.appendChild(makeOpt(c.key, c.name + "（" + t[0] + "）"));
-    });
-    if (prevX && hasOption(xSel, prevX)) xSel.value = prevX;
-    if (prevY && hasOption(ySel, prevY)) ySel.value = prevY;
-  }
-
   function makeOpt(value, text) {
     var o = document.createElement("option");
-    o.value = value;
-    o.textContent = text;
+    o.value = value; o.textContent = text;
     return o;
   }
   function hasOption(sel, value) {
@@ -156,93 +209,229 @@
     return false;
   }
 
+  function populateSelects() {
+    var ds = state.cleaned;
+    if (!ds) return;
+    ["xCol", "yCol", "zCol"].forEach(function (id) {
+      var sel = $(id), prev = sel.value;
+      sel.innerHTML = "";
+      ds.columns.forEach(function (c) {
+        var t = TYPE_NAMES[c.type] || ["文本", ""];
+        sel.appendChild(makeOpt(c.key, c.name + "（" + t[0] + "）"));
+      });
+      if (prev && hasOption(sel, prev)) sel.value = prev;
+    });
+  }
+
+  function defaultZ() {
+    var ds = state.cleaned, x = $("xCol").value;
+    for (var i = 0; i < ds.columns.length; i++) {
+      var c = ds.columns[i];
+      if (c.key !== x && (c.type === "categorical" || c.type === "text")) return c.key;
+    }
+    for (var j = 0; j < ds.columns.length; j++) if (ds.columns[j].key !== x) return ds.columns[j].key;
+    return x;
+  }
+
+  // ---------- 推荐 ----------
+  function renderRec() {
+    var ds = state.cleaned;
+    var xKey = $("xCol").value, yKey = $("yCol").value;
+    if (!ds || !xKey || !yKey) { $("recBar").style.display = "none"; return; }
+    var rec = Viz.analyze.recommendCharts(ds, xKey, yKey);
+    var labels = ["推荐", "也可以试试", "其他"];
+    var html = rec.candidates.map(function (c, i) {
+      var name = Viz.charts.TYPE_NAMES[c.type] || c.type;
+      return '<span class="rec-chip lv' + (i + 1) + '" data-type="' + c.type + '" title="' + esc(c.reason) + '">' + name + "<small>" + labels[i] + "</small></span>";
+    }).join("");
+    $("recChips").innerHTML = html;
+    $("recBar").style.display = "flex";
+    $("recChips").querySelectorAll(".rec-chip").forEach(function (ch) {
+      ch.addEventListener("click", function () {
+        $("chartType").value = ch.getAttribute("data-type");
+        updateCtlVisibility();
+        renderChart();
+        logEvent("chartChoice", ch.getAttribute("data-type"));
+      });
+    });
+  }
+
+  function updateCtlVisibility() {
+    var t = $("chartType").value;
+    $("zWrap").style.display = t === "heatmap" ? "" : "none";
+    var needAgg = t === "bar" || t === "pie" || t === "line" || t === "area" || t === "gauge";
+    $("aggWrap").style.display = needAgg ? "" : "none";
+    var needLimit = t === "bar" || t === "pie" || t === "line" || t === "area";
+    $("limitWrap").style.display = needLimit ? "" : "none";
+  }
+
   function autoRender() {
-    var ds = state.dataset;
+    var ds = state.cleaned;
     if (!ds) return;
     var pick = Viz.analyze.autoPick(ds);
     if (pick.xKey) $("xCol").value = pick.xKey;
     if (pick.yKey) $("yCol").value = pick.yKey;
+    if ($("zCol").value === $("xCol").value || !$("zCol").value) $("zCol").value = defaultZ();
+    var rec = Viz.analyze.recommendCharts(ds, pick.xKey, pick.yKey);
+    if (rec.candidates.length) $("chartType").value = rec.candidates[0].type;
+    updateCtlVisibility();
+    renderRec();
     renderChart();
   }
 
   // ---------- 出图 ----------
   function renderChart() {
-    var ds = state.dataset;
-    var xKey = $("xCol").value, yKey = $("yCol").value;
+    var ds = state.cleaned;
+    var xKey = $("xCol").value, yKey = $("yCol").value, zKey = $("zCol").value;
     var hint = $("chartHint");
     if (!ds || !xKey || !yKey) return;
     try {
+      var limit = parseInt($("topN").value, 10) || 0;
       var spec = Viz.charts.buildSpec(ds, {
-        xKey: xKey, yKey: yKey,
-        agg: $("agg").value,
-        chartType: $("chartType").value,
+        xKey: xKey, yKey: yKey, zKey: zKey,
+        agg: $("agg").value, chartType: $("chartType").value, limit: limit,
       });
+      state.spec = spec;
       state.chart = Viz.charts.render($("chart"), spec);
       $("chartTitle").textContent = spec.title;
       hint.style.display = "none";
-      $("exportPng").disabled = false;
-      $("exportCsv").disabled = false;
-      $("exportJson").disabled = false;
+      ["exportPng", "exportCsv", "exportJson", "addDash"].forEach(function (id) { $(id).disabled = false; });
     } catch (err) {
       hint.style.display = "flex";
       hint.textContent = "无法生成图表：" + err.message;
     }
   }
 
-  // ---------- 导出 ----------
-  function exportPng() {
-    if (!state.chart) return;
-    try { Viz.export.exportChartPng(state.chart, baseName(state.dataset.name) + "_图表"); }
-    catch (e) { showError("导出图片失败", e.message); }
-  }
-  function exportCsv() {
-    if (!state.dataset) return;
-    try { Viz.export.exportCsv(state.dataset, baseName(state.dataset.name)); }
-    catch (e) { showError("导出 CSV 失败", e.message); }
-  }
-  function exportJson() {
-    if (!state.dataset) return;
-    try { Viz.export.exportJson(state.dataset, baseName(state.dataset.name)); }
-    catch (e) { showError("导出 JSON 失败", e.message); }
+  // ---------- 仪表盘 ----------
+  function renderDashboard() {
+    var grid = $("dashGrid");
+    grid.innerHTML = "";
+    if (!state.dashboard.length) {
+      grid.innerHTML = '<div class="dash-empty">还没有图表，点上面「＋ 加入大屏」把当前图加进来</div>';
+      $("clearDash").disabled = true;
+      $("saveTpl").disabled = true;
+      return;
+    }
+    state.dashboard.forEach(function (item, idx) {
+      var wrap = document.createElement("div");
+      wrap.className = "dash-item";
+      wrap.innerHTML = '<div class="dhead"><span></span><button class="dclose">×</button></div><div class="dchart"></div>';
+      wrap.querySelector("span").textContent = item.spec.title;
+      wrap.querySelector(".dclose").addEventListener("click", function () {
+        state.dashboard.splice(idx, 1);
+        renderDashboard();
+      });
+      grid.appendChild(wrap);
+      item.chart = Viz.charts.render(wrap.querySelector(".dchart"), item.spec);
+    });
+    $("clearDash").disabled = false;
+    $("saveTpl").disabled = false;
   }
 
-  // ---------- 绑定事件 ----------
+  function loadTemplates() {
+    try { return JSON.parse(localStorage.getItem(TPL_KEY) || "{}"); } catch (e) { return {}; }
+  }
+  function refreshTplList(sel) {
+    var all = loadTemplates();
+    var names = Object.keys(all);
+    $("tplList").innerHTML = '<option value="">加载模板…</option>' + names.map(function (n) {
+      return '<option value="' + esc(n) + '">' + esc(n) + "</option>";
+    }).join("");
+    $("loadTpl").disabled = names.length === 0;
+    $("delTpl").disabled = names.length === 0;
+    if (sel && hasOption($("tplList"), sel)) $("tplList").value = sel;
+  }
+  function saveTpl() {
+    var name = prompt("给这个模板起个名字：", "我的大屏");
+    if (!name) return;
+    var all = loadTemplates();
+    all[name] = state.dashboard.map(function (i) { return i.spec; });
+    localStorage.setItem(TPL_KEY, JSON.stringify(all));
+    refreshTplList(name);
+    logEvent("template", name);
+  }
+  function loadTpl() {
+    var name = $("tplList").value;
+    if (!name) return;
+    var all = loadTemplates();
+    state.dashboard = (all[name] || []).map(function (spec) { return { spec: spec }; });
+    renderDashboard();
+    logEvent("template", name);
+  }
+  function delTpl() {
+    var name = $("tplList").value;
+    if (!name) return;
+    var all = loadTemplates();
+    delete all[name];
+    localStorage.setItem(TPL_KEY, JSON.stringify(all));
+    refreshTplList();
+  }
+
+  // ---------- 导出 ----------
+  function exportPng() { if (state.chart) { try { Viz.export.exportChartPng(state.chart, baseName(state.cleaned.name) + "_图表"); } catch (e) { showError("导出图片失败", e.message); } } }
+  function exportCsv() { if (state.cleaned) { try { Viz.export.exportCsv(state.cleaned, baseName(state.cleaned.name)); } catch (e) { showError("导出 CSV 失败", e.message); } } }
+  function exportJson() { if (state.cleaned) { try { Viz.export.exportJson(state.cleaned, baseName(state.cleaned.name)); } catch (e) { showError("导出 JSON 失败", e.message); } } }
+
+  // ---------- 绑定 ----------
   function bind() {
     var drop = $("drop");
     drop.addEventListener("click", function () { $("file").click(); });
     drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
-    drop.addEventListener("drop", function (e) {
-      e.preventDefault();
-      drop.classList.remove("over");
-      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      loadFile(f);
-    });
-
-    $("file").addEventListener("change", function (e) {
-      loadFile(e.target.files && e.target.files[0]);
-      e.target.value = "";
-    });
-
+    drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); loadFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+    $("file").addEventListener("change", function (e) { loadFile(e.target.files && e.target.files[0]); e.target.value = ""; });
     $("reparse").addEventListener("click", reparse);
     $("encoding").addEventListener("change", reparse);
 
-    $("xCol").addEventListener("change", function () { renderChart(); logEvent("columnPick", $("xCol").value); });
-    $("yCol").addEventListener("change", function () { renderChart(); logEvent("columnPick", $("yCol").value); });
+    $("resetChain").addEventListener("click", function () {
+      state.chain = Viz.clean.buildDefaultChain(state.raw);
+      applyCleanChain();
+    });
+
+    $("xCol").addEventListener("change", function () { renderRec(); renderChart(); logEvent("columnPick", this.value); });
+    $("yCol").addEventListener("change", function () { renderRec(); renderChart(); logEvent("columnPick", this.value); });
+    $("zCol").addEventListener("change", function () { renderChart(); });
     $("agg").addEventListener("change", renderChart);
-    $("chartType").addEventListener("change", function () { renderChart(); logEvent("chartChoice", $("chartType").value); });
+    $("topN").addEventListener("change", renderChart);
+    $("chartType").addEventListener("change", function () { updateCtlVisibility(); renderChart(); logEvent("chartChoice", this.value); });
+
+    $("theme").addEventListener("change", function () {
+      document.body.setAttribute("data-theme", this.value);
+      Viz.charts.setTheme(this.value);
+      renderChart();
+      renderDashboard();
+    });
+    $("palette").addEventListener("change", function () {
+      Viz.charts.setPalette(parseInt(this.value, 10));
+      renderChart();
+      renderDashboard();
+      logEvent("palette", this.value);
+    });
 
     $("exportPng").addEventListener("click", exportPng);
     $("exportCsv").addEventListener("click", exportCsv);
     $("exportJson").addEventListener("click", exportJson);
 
+    $("addDash").addEventListener("click", function () {
+      if (!state.spec) return;
+      state.dashboard.push({ spec: state.spec });
+      renderDashboard();
+    });
+    $("clearDash").addEventListener("click", function () { state.dashboard = []; renderDashboard(); });
+    $("saveTpl").addEventListener("click", saveTpl);
+    $("loadTpl").addEventListener("click", loadTpl);
+    $("delTpl").addEventListener("click", delTpl);
+    $("tplList").addEventListener("change", function () {
+      $("loadTpl").disabled = !this.value;
+      $("delTpl").disabled = !this.value;
+    });
+
     $("prevPage").addEventListener("click", function () { state.page--; renderPreview(); });
     $("nextPage").addEventListener("click", function () { state.page++; renderPreview(); });
+
+    refreshTplList();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bind);
-  } else {
-    bind();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
+  else bind();
 })(typeof self !== "undefined" ? self : globalThis);

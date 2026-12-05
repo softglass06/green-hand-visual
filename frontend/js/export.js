@@ -21,12 +21,14 @@
     }, 100);
   }
 
-  /** 图表 → PNG（高清，devicePixelRatio=2） */
+  /** 图表 → PNG（高清，devicePixelRatio=2，背景跟随当前主题） */
   function exportChartPng(chart, filename) {
     if (!chart) throw new Error("还没有可导出的图表");
+    var theme = (Viz.charts && Viz.charts.getTheme()) || "dark";
+    var bg = (Viz.charts && Viz.charts.THEMES[theme]) ? Viz.charts.THEMES[theme].bg : "#0d1016";
     var url = chart.getDataURL({
       pixelRatio: 2,
-      backgroundColor: "#0d1016",
+      backgroundColor: bg,
       type: "png",
     });
     saveFile(safeFilename(filename) + ".png", dataUrlToBlob(url));

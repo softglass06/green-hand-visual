@@ -20,6 +20,7 @@
 <script src="../frontend/js/parse-core.js"></script>
 <script src="../frontend/js/analyze.js"></script>
 <script src="../frontend/js/ml.js"></script>
+<script src="../frontend/js/clean.js"></script>
 <script src="../frontend/js/charts.js"></script>
 <script src="../frontend/js/personal.js"></script>
 <script src="../frontend/js/import.js"></script>
@@ -43,6 +44,7 @@
   async function run() {
     try {
       ok("Viz 命名空间已加载（file:// 普通 script）", !!Viz);
+      ok("clean / charts 模块已加载", !!(Viz.clean && Viz.charts));
       ok("echarts 已加载", typeof echarts !== "undefined");
       ok("SheetJS(XLSX) 已加载", typeof XLSX !== "undefined");
       ok("file:// 下 Worker 应关闭", Viz.import.canUseWorker() === false);

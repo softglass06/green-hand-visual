@@ -73,10 +73,13 @@
     if (keys.length === 1) {
       var only = keys[0];
       if (only === "text") {
-        var d = Object.keys(distinct).length;
-        if (d < total && d <= Math.max(8, Math.round(total * 0.3))) {
-          return { type: "categorical", confidence: 1 - d / total };
-        }
+        var dkeys = Object.keys(distinct);
+        var d = dkeys.length;
+        var maxLen = 0;
+        for (var k = 0; k < dkeys.length; k++) if (dkeys[k].length > maxLen) maxLen = dkeys[k].length;
+        // 分类信号：有重复，或值都很短（城市/月份/部门名等），且类别数不过大
+        var isCat = d <= 50 && (d < total || maxLen <= 8);
+        if (isCat) return { type: "categorical", confidence: d < total ? 1 - d / total : 0.5 };
         return { type: "text", confidence: 1 };
       }
       return { type: only, confidence: 1 };
@@ -107,8 +110,8 @@
     return type === "numeric" || type === "percent" || type === "currency";
   }
 
-  /** 聚合：按 x 列分组，对 y 列做 sum/avg/count/min/max */
-  function aggregate(ds, xKey, yKey, agg) {
+  /** 聚合：按 x 列分组，对 y 列做 sum/avg/count/min/max；limit>0 时按值降序取前 N（Top N） */
+  function aggregate(ds, xKey, yKey, agg, limit) {
     agg = agg || "sum";
     var groups = {};
     for (var i = 0; i < ds.rows.length; i++) {
@@ -129,7 +132,80 @@
       if (agg === "max") return Math.max.apply(null, arr);
       return arr.reduce(function (a, b) { return a + b; }, 0); // sum
     });
+    if (limit && limit > 0 && cats.length > limit) {
+      var order = cats.map(function (_, i) { return i; })
+        .sort(function (a, b) { return values[b] - values[a]; })
+        .slice(0, limit);
+      cats = order.map(function (i) { return cats[i]; });
+      values = order.map(function (i) { return values[i]; });
+    }
     return { categories: cats, values: values, agg: agg, xKey: xKey, yKey: yKey };
+  }
+
+  function distinctCount(ds, key) {
+    var s = new Set();
+    for (var i = 0; i < ds.rows.length; i++) {
+      var v = ds.rows[i][key];
+      if (v != null && String(v).trim() !== "") s.add(String(v).trim());
+    }
+    return s.size;
+  }
+
+  function columnByKey(ds, key) {
+    for (var i = 0; i < ds.columns.length; i++) if (ds.columns[i].key === key) return ds.columns[i];
+    return null;
+  }
+
+  /**
+   * 规则版图表推荐（冷启动）：根据 X/Y 列类型与分类数给出 Top-3 候选 + 人话理由。
+   * 返回 { candidates: [{ type, confidence, reason }] }，UI 层翻译成「推荐 / 也可以试试 / 其他」三档。
+   */
+  function recommendCharts(ds, xKey, yKey) {
+    var x = columnByKey(ds, xKey), y = columnByKey(ds, yKey);
+    var xType = x ? x.type : "text";
+    var yType = y ? y.type : "text";
+    var catCount = xKey ? distinctCount(ds, xKey) : 0;
+    var yNum = isNumericLike(yType);
+    var cands;
+
+    if (xType === "datetime" && yNum) {
+      cands = [
+        { type: "line", confidence: 0.9, reason: "检测到时间列，适合看趋势" },
+        { type: "area", confidence: 0.72, reason: "也可以用面积图看趋势量级" },
+        { type: "bar", confidence: 0.5, reason: "也可以看按时间的柱状对比" },
+      ];
+    } else if (xType === "categorical" && yNum && catCount <= 8) {
+      cands = [
+        { type: "pie", confidence: 0.9, reason: "分类不多（" + catCount + " 类），适合看占比" },
+        { type: "bar", confidence: 0.78, reason: "也可以看各类大小对比" },
+        { type: "line", confidence: 0.45, reason: "分类间有顺序时也可用折线" },
+      ];
+    } else if (xType === "categorical" && yNum) {
+      cands = [
+        { type: "bar", confidence: 0.9, reason: "分类较多（" + catCount + " 类），柱状图最清晰" },
+        { type: "line", confidence: 0.55, reason: "也可以看整体走势" },
+        { type: "pie", confidence: 0.35, reason: "分类偏多，饼图会显得挤" },
+      ];
+    } else if (isNumericLike(xType) && yNum) {
+      cands = [
+        { type: "scatter", confidence: 0.9, reason: "两个数值列，适合看相关性 / 分布" },
+        { type: "line", confidence: 0.5, reason: "也可以按 X 排序的折线" },
+        { type: "bar", confidence: 0.35, reason: "也可分桶看对比" },
+      ];
+    } else if (yNum) {
+      cands = [
+        { type: "bar", confidence: 0.7, reason: "数值列配分类，柱状图最通用" },
+        { type: "pie", confidence: 0.5, reason: "想看重占比可用饼图" },
+        { type: "line", confidence: 0.4, reason: "也可用折线看趋势" },
+      ];
+    } else {
+      cands = [
+        { type: "bar", confidence: 0.55, reason: "默认柱状图（计数）最直观" },
+        { type: "pie", confidence: 0.4, reason: "也可以看占比" },
+        { type: "line", confidence: 0.3, reason: "也可用折线" },
+      ];
+    }
+    return { candidates: cands.slice(0, 3) };
   }
 
   /** 给一个「推荐 X / Y / 图型」的初始猜测（P1 只做初始填充，非 P2 推荐引擎） */
@@ -164,6 +240,9 @@
     toNumber: toNumber,
     isNumericLike: isNumericLike,
     aggregate: aggregate,
+    distinctCount: distinctCount,
+    columnByKey: columnByKey,
+    recommendCharts: recommendCharts,
     autoPick: autoPick,
   };
 })(typeof self !== "undefined" ? self : globalThis);

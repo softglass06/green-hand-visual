@@ -13,10 +13,10 @@
       <div class="logo">视</div>
       <div>
         <h1>小白可视化</h1>
-        <p>上传 Excel / CSV，自动出图。所有计算都在本机完成，数据不上传。</p>
+        <p>上传 Excel / CSV，自动清洗、推荐图表、一键出图。所有计算都在本机完成。</p>
       </div>
     </div>
-    <div class="badges"><span>本地离线</span><span>数据不上传</span><span>可导出 PNG / CSV</span></div>
+    <div class="badges"><span>本地离线</span><span>数据不上传</span><span>自动推荐图表</span><span>可导出 PNG / CSV</span></div>
   </header>
 
   <div class="steps">
@@ -42,7 +42,7 @@
     </section>
 
     <section class="card">
-      <h2><span class="stepno">2</span> 数据预览 <span class="tagline">已自动推断每列类型（可一键调整在后续版本开放）</span></h2>
+      <h2><span class="stepno">2</span> 数据预览与清洗 <span class="tagline">已自动推断列类型；下方清洗步骤可勾选/取消，取消即撤销</span></h2>
       <div id="previewEmpty" class="hint">上传文件后，这里会显示表格预览。</div>
       <div id="previewWrap" style="display:none;">
         <div class="table-wrap"><table class="preview" id="previewTable"></table></div>
@@ -53,22 +53,26 @@
             <button id="nextPage" class="ghost xs">下一页</button>
           </span>
         </div>
+        <div class="clean-head">
+          <h3>清洗步骤</h3>
+          <button id="resetChain" class="ghost xs">恢复默认</button>
+        </div>
+        <div class="clean-list" id="cleanList"></div>
+        <div class="hint">绿色标签 = 自动清洗（安全）；橙色标签 = 激进操作，默认关闭、需你确认后才生效。</div>
       </div>
     </section>
 
     <section class="card">
-      <h2><span class="stepno">3</span> 出图 <span class="tagline">选好 X 轴、数值列和图型，点「生成图表」</span></h2>
+      <h2><span class="stepno">3</span> 出图 <span class="tagline">系统会推荐图型，也可自己改</span></h2>
+      <div class="rec" id="recBar" style="display:none;">
+        <span class="rec-label">系统推荐：</span>
+        <span id="recChips"></span>
+      </div>
       <div class="chart-controls">
-        <div class="ctl">
-          <label>X 轴（分类列）</label>
-          <select id="xCol"></select>
-        </div>
-        <div class="ctl">
-          <label>数值列</label>
-          <select id="yCol"></select>
-        </div>
-        <div class="ctl">
-          <label>聚合方式</label>
+        <div class="ctl"><label>X 轴列</label><select id="xCol"></select></div>
+        <div class="ctl"><label>数值列 Y</label><select id="yCol"></select></div>
+        <div class="ctl" id="zWrap" style="display:none;"><label>第二分类列（热力图）</label><select id="zCol"></select></div>
+        <div class="ctl" id="aggWrap"><label>聚合方式</label>
           <select id="agg">
             <option value="sum">求和</option>
             <option value="avg">平均</option>
@@ -77,19 +81,32 @@
             <option value="max">最大</option>
           </select>
         </div>
-        <div class="ctl">
-          <label>图型</label>
+        <div class="ctl" id="limitWrap"><label>最多显示 N 类（0=全部）</label><input type="number" id="topN" min="0" value="0"></div>
+        <div class="ctl"><label>图型</label>
           <select id="chartType">
             <option value="bar">柱状图</option>
             <option value="pie">饼图</option>
             <option value="line">折线图</option>
+            <option value="area">面积图</option>
+            <option value="scatter">散点图</option>
+            <option value="radar">雷达图</option>
+            <option value="heatmap">热力图</option>
+            <option value="gauge">仪表盘</option>
           </select>
         </div>
       </div>
       <div class="chart-box">
         <div class="chart-head">
           <h3 id="chartTitle">图表</h3>
-          <div>
+          <div class="tools">
+            <select id="theme"><option value="dark">深色</option><option value="light">浅色</option></select>
+            <select id="palette">
+              <option value="0">配色 · 缤纷</option>
+              <option value="1">配色 · 暖阳</option>
+              <option value="2">配色 · 冷蓝</option>
+              <option value="3">配色 · 青绿</option>
+            </select>
+            <button id="addDash" class="ghost xs" disabled>＋ 加入大屏</button>
             <button id="exportPng" class="primary xs" disabled>导出 PNG</button>
             <button id="exportCsv" class="ghost xs" disabled>导出 CSV</button>
             <button id="exportJson" class="ghost xs" disabled>导出 JSON</button>
@@ -99,11 +116,23 @@
         <div id="chartHint">上传文件并选择列后，这里会生成图表</div>
       </div>
     </section>
+
+    <section class="card">
+      <h2><span class="stepno">4</span> 数据大屏 <span class="tagline">多图拼一屏，可保存 / 加载模板</span></h2>
+      <div class="dash-toolbar">
+        <button id="saveTpl" class="ghost xs" disabled>保存模板</button>
+        <select id="tplList"><option value="">加载模板…</option></select>
+        <button id="loadTpl" class="ghost xs" disabled>加载</button>
+        <button id="delTpl" class="ghost xs" disabled>删除模板</button>
+        <button id="clearDash" class="ghost xs" disabled>清空大屏</button>
+      </div>
+      <div class="dash-grid" id="dashGrid"><div class="dash-empty">还没有图表，点上面「＋ 加入大屏」把当前图加进来</div></div>
+    </section>
   </div>
 
   <footer>
     <span>本地离线 · 数据只在本机浏览器内处理，不会上传</span>
-    <span>图表：ECharts · 表格解析：SheetJS · 小白可视化 P1</span>
+    <span>图表：ECharts · 表格解析：SheetJS · 小白可视化 P2</span>
   </footer>
 </div>
 
@@ -115,6 +144,7 @@
 <script src="js/parse-core.js"></script>
 <script src="js/analyze.js"></script>
 <script src="js/ml.js"></script>
+<script src="js/clean.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/personal.js"></script>
 <script src="js/export.js"></script>

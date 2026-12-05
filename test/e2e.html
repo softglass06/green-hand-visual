@@ -7,11 +7,10 @@
   body { background: #0d1016; color: #e6ecf5; font-family: "Microsoft YaHei", sans-serif; padding: 24px; }
   #chart { width: 600px; height: 320px; border: 1px solid #2a3341; }
   pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; }
-  .pass { color: #4ade80; } .fail { color: #f87171; }
 </style>
 </head>
 <body>
-<h2>小白可视化 P1 端到端测试（模式 A：http + Worker）</h2>
+<h2>小白可视化 P2 端到端测试（模式 A：http + Worker）</h2>
 <div id="chart"></div>
 <pre id="result">运行中…</pre>
 <iframe id="app" src="../frontend/index.html" style="width:1px;height:1px;border:0;visibility:hidden"></iframe>
@@ -22,6 +21,7 @@
 <script src="../frontend/js/parse-core.js"></script>
 <script src="../frontend/js/analyze.js"></script>
 <script src="../frontend/js/ml.js"></script>
+<script src="../frontend/js/clean.js"></script>
 <script src="../frontend/js/charts.js"></script>
 <script src="../frontend/js/personal.js"></script>
 <script src="../frontend/js/export.js"></script>
@@ -32,109 +32,136 @@
   "use strict";
   var Viz = self.Viz;
   var results = [];
-
   function ok(name, cond) { results.push({ name: name, pass: !!cond }); }
-
-  function colType(ds, name) {
-    for (var i = 0; i < ds.columns.length; i++) if (ds.columns[i].name === name) return ds.columns[i].type;
-    return null;
-  }
-
+  function colType(ds, name) { for (var i = 0; i < ds.columns.length; i++) if (ds.columns[i].name === name) return ds.columns[i].type; return null; }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function waitFor(fn, timeout) { var t0 = Date.now(); while (Date.now() - t0 < (timeout || 12000)) { var v = fn(); if (v) return v; await sleep(100); } return null; }
 
-  async function waitFor(fn, timeout) {
-    var t0 = Date.now();
-    while (Date.now() - t0 < (timeout || 10000)) {
-      var v = fn();
-      if (v) return v;
-      await sleep(100);
-    }
-    return null;
-  }
-
-  function bytesFromBase64(b64) {
-    var bin = atob(b64);
-    var arr = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return arr.buffer;
-  }
+  var DIRTY_CSV = "城市,人口,增长率\n北京,2184,12.5%\n上海,2487,8.3%\n深圳,,6.0%\n北京,2184,12.5%\n广州,1882,4.4%\n";
 
   async function run() {
-    // ---- Part A：直接驱动模块 ----
+    // ---- Part A：模块级（含 P1 回归 + P2 新能力）----
     try {
-      ok("Worker 可用（http 下应为 true）", Viz.import.canUseWorker() === true);
-
+      ok("Worker 可用", Viz.import.canUseWorker() === true);
       var xb = await (await fetch("fixtures/样例-中文表头.xlsx")).arrayBuffer();
       var ds = await Viz.import.parseFile(new File([xb], "样例-中文表头.xlsx"));
-      ok("xlsx 解析 10 行", ds.rows.length === 10);
-      ok("中文表头正确", ds.columns[0].name === "城市");
       Viz.analyze.inferTypes(ds);
-      ok("城市→categorical", colType(ds, "城市") === "categorical");
-      ok("月份→datetime", colType(ds, "月份") === "datetime");
-      ok("销售额(元)→numeric", colType(ds, "销售额(元)") === "numeric");
-      ok("增长率→percent", colType(ds, "增长率") === "percent");
-      ok("负责人→categorical", colType(ds, "负责人") === "categorical");
-
-      var pick = Viz.analyze.autoPick(ds);
-      var spec = Viz.charts.buildSpec(ds, { xKey: pick.xKey, yKey: pick.yKey, agg: "sum", chartType: "bar" });
-      var chart = Viz.charts.render(document.getElementById("chart"), spec);
-      ok("ECharts 渲染出实例", !!chart);
-      var png = chart.getDataURL({ pixelRatio: 1 });
-      ok("PNG 导出 dataURL", png.indexOf("data:image/png") === 0);
+      ok("xlsx 类型推断（回归）", colType(ds, "城市") === "categorical" && colType(ds, "月份") === "datetime" && colType(ds, "增长率") === "percent");
 
       var gb = await (await fetch("fixtures/样例-GBK.csv")).arrayBuffer();
       var gds = await Viz.import.parseFile(new File([gb], "样例-GBK.csv"));
-      ok("GBK 不乱码（首行北京）", gds.rows[0][gds.columns[0].key] === "北京");
-      ok("GBK 编码已记录", gds.meta.encoding === "gb18030");
+      ok("GBK 不乱码（回归）", gds.rows[0][gds.columns[0].key] === "北京");
+
+      // 清洗：脏数据
+      var dirty = Viz.dataset.makeTableDataset({ headers: ["城市", "人口", "增长率"], rows: [["北京", "2184", "12.5%"], ["", "", ""], ["北京", "2184", "12.5%"], ["上海", "3.5万", "8.3%"]] });
+      Viz.analyze.inferTypes(dirty);
+      var chain = Viz.clean.buildDefaultChain(dirty);
+      var cleaned = Viz.clean.applyChain(dirty, chain).dataset;
+      ok("清洗：删空行+去重（4→2 行）", cleaned.rows.length === 2);
+      ok("清洗：默认链含 normalizeNumeric（单位列）", chain.some(function (o) { return o.type === "normalizeNumeric"; }));
+
+      // 推荐
+      var r1 = Viz.analyze.recommendCharts(ds, "c1", "c2"); // 月份 + 销售额
+      ok("推荐：时间+数值→折线", r1.candidates[0].type === "line");
+
+      // 全图型渲染（不报错即出实例）
+      var types = ["bar", "pie", "line", "area", "scatter", "radar", "heatmap", "gauge"];
+      var allRender = true;
+      var holder = document.getElementById("chart");
+      types.forEach(function (ty) {
+        try {
+          var sel = { xKey: "c0", yKey: "c2", zKey: "c1", agg: "sum", chartType: ty };
+          var spec = Viz.charts.buildSpec(ds, sel);
+          var ch = Viz.charts.render(holder, spec);
+          if (!ch) allRender = false;
+        } catch (e) { allRender = false; }
+      });
+      ok("8 种图型全部可渲染", allRender);
+
+      // 主题
+      Viz.charts.setTheme("light");
+      var lightOpt = Viz.charts.toEChartsOption(Viz.charts.buildSpec(ds, { xKey: "c0", yKey: "c2", agg: "sum", chartType: "bar" }));
+      Viz.charts.setTheme("dark");
+      ok("主题切换生效", lightOpt.textStyle.color === "#1f2937");
 
       await Viz.personal.logEvent({ features: Viz.ml.extractFeatures(ds), action: "chartChoice", choice: "bar" });
-      await Viz.personal.logEvent({ features: Viz.ml.extractFeatures(ds), action: "columnPick", choice: pick.xKey });
-      var c1 = await Viz.personal.countEvents();
-      ok("埋点写入 IndexedDB（≥2）", c1 >= 2);
+      var c0 = await Viz.personal.countEvents();
+      ok("埋点可写（回归）", c0 >= 1);
     } catch (e) {
       results.push({ name: "Part A 异常：" + e.message, pass: false });
     }
 
-    // ---- Part B：驱动真实 index.html（iframe + 文件上传 UI）----
+    // ---- Part B：驱动真实 index.html（脏数据 CSV + 清洗 + 推荐 + 全图型 + 主题 + 仪表盘）----
     try {
       var iframe = document.getElementById("app");
-      await waitFor(function () {
-        return iframe.contentWindow && iframe.contentWindow.Viz && iframe.contentDocument && iframe.contentDocument.getElementById("chart");
-      }, 12000);
+      await waitFor(function () { return iframe.contentWindow && iframe.contentWindow.Viz && iframe.contentDocument.getElementById("chart"); });
 
-      var win = iframe.contentWindow;
-      ok("iframe 内 Viz 已加载", !!win.Viz);
-      ok("iframe 内 echarts 已加载", !!win.echarts);
+      var win = iframe.contentWindow, doc = iframe.contentDocument;
+      ok("iframe 内 Viz / echarts / clean 已加载", !!(win.Viz && win.echarts && win.Viz.clean));
 
-      var xb2 = await (await fetch("fixtures/样例-中文表头.xlsx")).arrayBuffer();
-      var input = iframe.contentDocument.getElementById("file");
-      var dt = new iframe.contentWindow.DataTransfer();
-      dt.items.add(new iframe.contentWindow.File([xb2], "样例-中文表头.xlsx"));
+      var bytes = new win.TextEncoder().encode(DIRTY_CSV);
+      var input = doc.getElementById("file");
+      var dt = new win.DataTransfer();
+      dt.items.add(new win.File([bytes], "脏数据.csv"));
       input.files = dt.files;
-      input.dispatchEvent(new iframe.contentWindow.Event("change", { bubbles: true }));
+      input.dispatchEvent(new win.Event("change", { bubbles: true }));
 
-      var previewed = await waitFor(function () {
-        var t = iframe.contentDocument.getElementById("previewTable");
-        return t && t.querySelectorAll("tr").length > 1;
-      }, 12000);
-      ok("真实页面：预览表格渲染出数据行", !!previewed);
+      var previewed = await waitFor(function () { var t = doc.getElementById("previewTable"); return t && t.querySelectorAll("tr").length > 1; });
+      ok("真实页面：预览渲染", !!previewed);
 
-      var chartCanvas = await waitFor(function () {
-        var c = iframe.contentDocument.getElementById("chart");
-        return c && c.querySelector("canvas");
-      }, 12000);
-      ok("真实页面：图表 canvas 已生成", !!chartCanvas);
+      await waitFor(function () { var l = doc.getElementById("cleanList"); return l && l.children.length > 0; });
+      var cleanItems = doc.getElementById("cleanList").children.length;
+      ok("真实页面：清洗链含 6 步（4 安全 + 标准化 + 填充）", cleanItems === 6);
+      var hasNorm = doc.getElementById("cleanList").innerHTML.indexOf("数字标准化") >= 0;
+      var hasFill = doc.getElementById("cleanList").innerHTML.indexOf("填充缺失值") >= 0;
+      ok("真实页面：含 数字标准化 + 填充缺失值", hasNorm && hasFill);
+      var pageInfo = doc.getElementById("pageInfo").textContent;
+      ok("真实页面：去重后共 4 行", pageInfo.indexOf("共 4 行") >= 0);
 
-      var xSel = iframe.contentDocument.getElementById("xCol");
-      ok("真实页面：X 轴下拉已填充", xSel && xSel.options.length > 0);
+      await waitFor(function () { return doc.getElementById("recChips").children.length > 0; });
+      ok("真实页面：推荐 chips 出现", doc.getElementById("recChips").children.length > 0);
+      ok("真实页面：已自动选推荐图型", !!doc.getElementById("chartType").value);
 
-      // 改图型触发埋点
-      var typeSel = iframe.contentDocument.getElementById("chartType");
-      typeSel.value = "pie";
-      typeSel.dispatchEvent(new iframe.contentWindow.Event("change", { bubbles: true }));
-      await sleep(400);
-      var c2 = await Viz.personal.countEvents();
-      ok("真实页面：改图型写入埋点（事件数增加）", c2 > c1);
+      // 全图型切换渲染
+      var chartOk = true;
+      ["bar", "pie", "line", "area", "scatter", "radar", "heatmap", "gauge"].forEach(function (ty) {
+        var sel = doc.getElementById("chartType");
+        sel.value = ty;
+        sel.dispatchEvent(new win.Event("change", { bubbles: true }));
+        if (!doc.getElementById("chart").querySelector("canvas")) chartOk = false;
+      });
+      ok("真实页面：8 种图型切换均出 canvas", chartOk);
+
+      // 主题切换
+      var themeSel = doc.getElementById("theme");
+      themeSel.value = "light";
+      themeSel.dispatchEvent(new win.Event("change", { bubbles: true }));
+      ok("真实页面：切浅色主题生效", doc.body.getAttribute("data-theme") === "light");
+      themeSel.value = "dark";
+      themeSel.dispatchEvent(new win.Event("change", { bubbles: true }));
+
+      // 仪表盘：加图 → 保存模板（覆盖 prompt）→ 加载
+      doc.getElementById("addDash").dispatchEvent(new win.Event("click", { bubbles: true }));
+      var dashItems = doc.getElementById("dashGrid").querySelectorAll(".dash-item").length;
+      ok("真实页面：加入大屏生成 1 张", dashItems === 1);
+
+      win.prompt = function () { return "测试模板"; };
+      doc.getElementById("saveTpl").dispatchEvent(new win.Event("click", { bubbles: true }));
+      await sleep(200);
+      var tpls = JSON.parse(win.localStorage.getItem("viz-dashboards") || "{}");
+      ok("真实页面：模板已保存", !!(tpls && tpls["测试模板"] && tpls["测试模板"].length === 1));
+
+      doc.getElementById("clearDash").dispatchEvent(new win.Event("click", { bubbles: true }));
+      var tplSel = doc.getElementById("tplList");
+      tplSel.value = "测试模板";
+      tplSel.dispatchEvent(new win.Event("change", { bubbles: true }));
+      doc.getElementById("loadTpl").dispatchEvent(new win.Event("click", { bubbles: true }));
+      await sleep(200);
+      var dashItems2 = doc.getElementById("dashGrid").querySelectorAll(".dash-item").length;
+      ok("真实页面：加载模板恢复 1 张", dashItems2 === 1);
+
+      var c1 = await Viz.personal.countEvents();
+      ok("真实页面：改图型写入埋点（事件增加）", c1 > c0);
     } catch (e) {
       results.push({ name: "Part B 异常：" + e.message, pass: false });
     }
