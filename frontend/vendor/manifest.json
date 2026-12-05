@@ -1,0 +1,18 @@
+{
+  "libraries": [
+    {
+      "name": "echarts",
+      "version": "5.5.0",
+      "license": "Apache-2.0",
+      "source": "https://cdn.bootcdn.net/ajax/libs/echarts/5.5.0/echarts.min.js",
+      "file": "echarts.min.js"
+    },
+    {
+      "name": "xlsx (SheetJS Community Edition)",
+      "version": "0.18.5",
+      "license": "Apache-2.0",
+      "source": "https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+      "file": "xlsx.full.min.js"
+    }
+  ]
+}

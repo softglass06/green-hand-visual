@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>e2e-file-testing</title>
+<style>
+  body { background: #0d1016; color: #e6ecf5; font-family: "Microsoft YaHei", sans-serif; padding: 24px; }
+  #chart { width: 600px; height: 320px; border: 1px solid #2a3341; }
+  pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<h2>小白可视化 P1 测试（模式 B：file:// 轻量兜底）</h2>
+<div id="chart"></div>
+<pre id="result">运行中…</pre>
+
+<script src="../frontend/vendor/echarts.min.js"></script>
+<script src="../frontend/vendor/xlsx.full.min.js"></script>
+<script src="../frontend/js/dataset.js"></script>
+<script src="../frontend/js/parse-core.js"></script>
+<script src="../frontend/js/analyze.js"></script>
+<script src="../frontend/js/ml.js"></script>
+<script src="../frontend/js/charts.js"></script>
+<script src="../frontend/js/personal.js"></script>
+<script src="../frontend/js/import.js"></script>
+
+<script>
+(function () {
+  "use strict";
+  var Viz = self.Viz;
+  var results = [];
+  function ok(name, cond) { results.push({ name: name, pass: !!cond }); }
+
+  var GBK_B64 = "s8fK0CzIy7/aKM3yKSxHRFAo0trUqikKsbG+qSwyMTg0LDQzNzYwCsnPuqMsMjQ4Nyw0NzIxOAq549bdLDE4ODIsMzAzNTUKye7b2iwxNzc5LDM0NjA2CrPJtrwsMjEyNiwyMjA3NAq6vNbdLDEyNTIsMjAwNTkK";
+
+  function bytesFromBase64(b64) {
+    var bin = atob(b64);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr.buffer;
+  }
+
+  async function run() {
+    try {
+      ok("Viz 命名空间已加载（file:// 普通 script）", !!Viz);
+      ok("echarts 已加载", typeof echarts !== "undefined");
+      ok("SheetJS(XLSX) 已加载", typeof XLSX !== "undefined");
+      ok("file:// 下 Worker 应关闭", Viz.import.canUseWorker() === false);
+
+      // UTF-8 CSV 同步解析
+      var u8 = new TextEncoder().encode("城市,人口\n北京,2184\n上海,2487").buffer;
+      var u = Viz.parse.parseCsvBuffer(u8);
+      ok("file:// 同步解析 UTF-8 CSV", u.rows[0][0] === "北京" && u.rows.length === 2);
+
+      // GBK CSV 同步解析（内嵌 base64）
+      var g = Viz.parse.parseCsvBuffer(bytesFromBase64(GBK_B64));
+      ok("file:// 同步解析 GBK CSV 不乱码", g.headers[0] === "城市" && g.rows[0][0] === "北京");
+
+      // 出图
+      var ds = Viz.dataset.makeTableDataset({ headers: u.headers, rows: u.rows, name: "t" });
+      Viz.analyze.inferTypes(ds);
+      var pick = Viz.analyze.autoPick(ds);
+      var spec = Viz.charts.buildSpec(ds, { xKey: pick.xKey, yKey: pick.yKey, agg: "sum", chartType: "bar" });
+      var chart = Viz.charts.render(document.getElementById("chart"), spec);
+      ok("file:// 下 ECharts 渲染", !!chart);
+
+      // IndexedDB 埋点（file:// 下尽力而为，不硬性判定）
+      try {
+        await Viz.personal.logEvent({ features: Viz.ml.extractFeatures(ds), action: "chartChoice", choice: "bar" });
+        var n = await Viz.personal.countEvents();
+        ok("IndexedDB 埋点（file:// 尽力而为，n=" + n + "）", n >= 1);
+      } catch (e) {
+        results.push({ name: "IndexedDB 在 file:// 下不可用（可接受，不硬判）", pass: true });
+      }
+    } catch (e) {
+      results.push({ name: "异常：" + e.message, pass: false });
+    }
+
+    var passed = results.filter(function (r) { return r.pass; }).length;
+    var allPass = passed === results.length;
+    document.title = allPass ? "FILE-PASS" : "FILE-FAIL";
+    document.getElementById("result").textContent =
+      "通过 " + passed + "/" + results.length + "\n" +
+      results.map(function (r) { return (r.pass ? "[通过] " : "[失败] ") + r.name; }).join("\n");
+  }
+
+  run();
+})();
+</script>
+</body>
+</html>

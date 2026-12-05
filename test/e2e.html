@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>e2e-testing</title>
+<style>
+  body { background: #0d1016; color: #e6ecf5; font-family: "Microsoft YaHei", sans-serif; padding: 24px; }
+  #chart { width: 600px; height: 320px; border: 1px solid #2a3341; }
+  pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; }
+  .pass { color: #4ade80; } .fail { color: #f87171; }
+</style>
+</head>
+<body>
+<h2>小白可视化 P1 端到端测试（模式 A：http + Worker）</h2>
+<div id="chart"></div>
+<pre id="result">运行中…</pre>
+<iframe id="app" src="../frontend/index.html" style="width:1px;height:1px;border:0;visibility:hidden"></iframe>
+
+<script src="../frontend/vendor/echarts.min.js"></script>
+<script src="../frontend/vendor/xlsx.full.min.js"></script>
+<script src="../frontend/js/dataset.js"></script>
+<script src="../frontend/js/parse-core.js"></script>
+<script src="../frontend/js/analyze.js"></script>
+<script src="../frontend/js/ml.js"></script>
+<script src="../frontend/js/charts.js"></script>
+<script src="../frontend/js/personal.js"></script>
+<script src="../frontend/js/export.js"></script>
+<script src="../frontend/js/import.js"></script>
+
+<script>
+(function () {
+  "use strict";
+  var Viz = self.Viz;
+  var results = [];
+
+  function ok(name, cond) { results.push({ name: name, pass: !!cond }); }
+
+  function colType(ds, name) {
+    for (var i = 0; i < ds.columns.length; i++) if (ds.columns[i].name === name) return ds.columns[i].type;
+    return null;
+  }
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function waitFor(fn, timeout) {
+    var t0 = Date.now();
+    while (Date.now() - t0 < (timeout || 10000)) {
+      var v = fn();
+      if (v) return v;
+      await sleep(100);
+    }
+    return null;
+  }
+
+  function bytesFromBase64(b64) {
+    var bin = atob(b64);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr.buffer;
+  }
+
+  async function run() {
+    // ---- Part A：直接驱动模块 ----
+    try {
+      ok("Worker 可用（http 下应为 true）", Viz.import.canUseWorker() === true);
+
+      var xb = await (await fetch("fixtures/样例-中文表头.xlsx")).arrayBuffer();
+      var ds = await Viz.import.parseFile(new File([xb], "样例-中文表头.xlsx"));
+      ok("xlsx 解析 10 行", ds.rows.length === 10);
+      ok("中文表头正确", ds.columns[0].name === "城市");
+      Viz.analyze.inferTypes(ds);
+      ok("城市→categorical", colType(ds, "城市") === "categorical");
+      ok("月份→datetime", colType(ds, "月份") === "datetime");
+      ok("销售额(元)→numeric", colType(ds, "销售额(元)") === "numeric");
+      ok("增长率→percent", colType(ds, "增长率") === "percent");
+      ok("负责人→categorical", colType(ds, "负责人") === "categorical");
+
+      var pick = Viz.analyze.autoPick(ds);
+      var spec = Viz.charts.buildSpec(ds, { xKey: pick.xKey, yKey: pick.yKey, agg: "sum", chartType: "bar" });
+      var chart = Viz.charts.render(document.getElementById("chart"), spec);
+      ok("ECharts 渲染出实例", !!chart);
+      var png = chart.getDataURL({ pixelRatio: 1 });
+      ok("PNG 导出 dataURL", png.indexOf("data:image/png") === 0);
+
+      var gb = await (await fetch("fixtures/样例-GBK.csv")).arrayBuffer();
+      var gds = await Viz.import.parseFile(new File([gb], "样例-GBK.csv"));
+      ok("GBK 不乱码（首行北京）", gds.rows[0][gds.columns[0].key] === "北京");
+      ok("GBK 编码已记录", gds.meta.encoding === "gb18030");
+
+      await Viz.personal.logEvent({ features: Viz.ml.extractFeatures(ds), action: "chartChoice", choice: "bar" });
+      await Viz.personal.logEvent({ features: Viz.ml.extractFeatures(ds), action: "columnPick", choice: pick.xKey });
+      var c1 = await Viz.personal.countEvents();
+      ok("埋点写入 IndexedDB（≥2）", c1 >= 2);
+    } catch (e) {
+      results.push({ name: "Part A 异常：" + e.message, pass: false });
+    }
+
+    // ---- Part B：驱动真实 index.html（iframe + 文件上传 UI）----
+    try {
+      var iframe = document.getElementById("app");
+      await waitFor(function () {
+        return iframe.contentWindow && iframe.contentWindow.Viz && iframe.contentDocument && iframe.contentDocument.getElementById("chart");
+      }, 12000);
+
+      var win = iframe.contentWindow;
+      ok("iframe 内 Viz 已加载", !!win.Viz);
+      ok("iframe 内 echarts 已加载", !!win.echarts);
+
+      var xb2 = await (await fetch("fixtures/样例-中文表头.xlsx")).arrayBuffer();
+      var input = iframe.contentDocument.getElementById("file");
+      var dt = new iframe.contentWindow.DataTransfer();
+      dt.items.add(new iframe.contentWindow.File([xb2], "样例-中文表头.xlsx"));
+      input.files = dt.files;
+      input.dispatchEvent(new iframe.contentWindow.Event("change", { bubbles: true }));
+
+      var previewed = await waitFor(function () {
+        var t = iframe.contentDocument.getElementById("previewTable");
+        return t && t.querySelectorAll("tr").length > 1;
+      }, 12000);
+      ok("真实页面：预览表格渲染出数据行", !!previewed);
+
+      var chartCanvas = await waitFor(function () {
+        var c = iframe.contentDocument.getElementById("chart");
+        return c && c.querySelector("canvas");
+      }, 12000);
+      ok("真实页面：图表 canvas 已生成", !!chartCanvas);
+
+      var xSel = iframe.contentDocument.getElementById("xCol");
+      ok("真实页面：X 轴下拉已填充", xSel && xSel.options.length > 0);
+
+      // 改图型触发埋点
+      var typeSel = iframe.contentDocument.getElementById("chartType");
+      typeSel.value = "pie";
+      typeSel.dispatchEvent(new iframe.contentWindow.Event("change", { bubbles: true }));
+      await sleep(400);
+      var c2 = await Viz.personal.countEvents();
+      ok("真实页面：改图型写入埋点（事件数增加）", c2 > c1);
+    } catch (e) {
+      results.push({ name: "Part B 异常：" + e.message, pass: false });
+    }
+
+    var passed = results.filter(function (r) { return r.pass; }).length;
+    var allPass = passed === results.length;
+    document.title = allPass ? "E2E-PASS" : "E2E-FAIL";
+    document.getElementById("result").textContent =
+      "通过 " + passed + "/" + results.length + "\n" +
+      results.map(function (r) { return (r.pass ? "[通过] " : "[失败] ") + r.name; }).join("\n");
+  }
+
+  run();
+})();
+</script>
+</body>
+</html>
