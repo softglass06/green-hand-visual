@@ -56,6 +56,12 @@
     state.raw = ds;
     Viz.analyze.inferTypes(ds);
     state.chain = Viz.clean.buildDefaultChain(ds);
+    if (!ds.rows.length) {
+      $("fileName").textContent = ds.name || "空数据";
+      $("importHint").textContent = "这个文件没有数据行，请换一个文件";
+      showError("没有可分析的数据", "文件里没有数据行，请确认内容后重试");
+      return;
+    }
     applyCleanChain();
   }
 
