@@ -371,6 +371,15 @@
   // 初始化默认停用词
   $("stopText").value = Viz.nlp.DEFAULT_STOP;
 
+  // 供 backend.js 等跨模块调用：把文本载入并分析
+  function loadText(text, name) {
+    $("textInput").value = text || "";
+    if (name) $("textFileNote").textContent = "已载入：" + name;
+    if ((text || "").trim()) analyze();
+  }
+  Viz.app = Viz.app || {};
+  Viz.app.loadText = loadText;
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
 })(typeof self !== "undefined" ? self : globalThis);

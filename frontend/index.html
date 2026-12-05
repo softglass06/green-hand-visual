@@ -43,6 +43,14 @@
         </label>
         <button id="reparse" class="ghost xs" disabled>按所选编码重新解析</button>
       </div>
+      <div id="crawlBar" style="display:none;">
+        <div class="row" style="margin-top:14px;">
+          <input type="text" id="crawlUrl" placeholder="粘贴网页网址，抓取表格或正文（如 example.com）">
+          <button id="crawlBtn" class="primary">抓取网页</button>
+          <button id="crawlCancel" class="ghost" style="display:none;">取消</button>
+        </div>
+        <div id="crawlNote" class="hint">抓取后会自动判断是表格还是正文，并出图或分词。请遵守目标网站的 robots 协议与版权要求。</div>
+      </div>
       <div id="importHint" class="hint"></div>
     </section>
 
@@ -260,5 +268,6 @@
 <script src="vendor/mammoth.browser.min.js"></script>
 <script src="js/nlp.js"></script>
 <script src="js/text.js"></script>
+<script src="js/backend.js"></script>
 </body>
 </html>

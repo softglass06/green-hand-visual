@@ -51,6 +51,13 @@
   }
 
   // ---------- 载入 ----------
+  function loadTableDataset(ds) {
+    state.raw = ds;
+    Viz.analyze.inferTypes(ds);
+    state.chain = Viz.clean.buildDefaultChain(ds);
+    applyCleanChain();
+  }
+
   function loadFile(file) {
     if (!file) return;
     clearError();
@@ -60,15 +67,12 @@
     $("reparse").disabled = true;
 
     Viz.import.parseFile(file).then(function (ds) {
-      state.raw = ds;
-      Viz.analyze.inferTypes(ds);
-      state.chain = Viz.clean.buildDefaultChain(ds);
+      loadTableDataset(ds);
       $("fileName").textContent = file.name;
       if (ds.meta.encoding === "utf-8") $("encoding").value = "utf-8";
       else if (ds.meta.encoding === "gb18030") $("encoding").value = "gb18030";
       else $("encoding").value = "";
       $("reparse").disabled = false;
-      applyCleanChain();
       $("importHint").textContent = "原始 " + ds.rows.length + " 行 × " + ds.columns.length + " 列 · 清洗后 " + state.cleaned.rows.length + " 行";
     }).catch(function (err) {
       $("fileName").textContent = "解析失败";
@@ -434,14 +438,20 @@
     // 模式切换（表格 / 文本）
     $("modeTable").addEventListener("click", function () { switchMode("table"); });
     $("modeText").addEventListener("click", function () { switchMode("text"); });
-    function switchMode(m) {
-      $("modeTable").classList.toggle("active", m === "table");
-      $("modeText").classList.toggle("active", m === "text");
-      $("tableMode").style.display = m === "table" ? "" : "none";
-      $("textMode").style.display = m === "text" ? "" : "none";
-      if (m === "table" && state.chart) setTimeout(function () { state.chart.resize(); }, 60);
-    }
   }
+
+  function switchMode(m) {
+    $("modeTable").classList.toggle("active", m === "table");
+    $("modeText").classList.toggle("active", m === "text");
+    $("tableMode").style.display = m === "table" ? "" : "none";
+    $("textMode").style.display = m === "text" ? "" : "none";
+    if (m === "table" && state.chart) setTimeout(function () { state.chart.resize(); }, 60);
+  }
+
+  // 供 backend.js 等跨模块调用
+  Viz.app = Viz.app || {};
+  Viz.app.loadTableDataset = loadTableDataset;
+  Viz.app.switchMode = switchMode;
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
