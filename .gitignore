@@ -12,6 +12,10 @@ output/
 *.csv
 !frontend/vendor/*
 
+# 测试集（可复现的验证数据，需入库供 verify.js 复跑）
+!test/fixtures/*.csv
+!test/fixtures/*.xlsx
+
 # Node（若以后用 build.js 内联）
 node_modules/
 
