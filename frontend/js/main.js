@@ -42,7 +42,8 @@
 
   function logEvent(action, choice) {
     if (!state.cleaned) return;
-    Viz.personal.logEvent({ features: Viz.ml.extractFeatures(state.cleaned), action: action, choice: choice });
+    Viz.personal.logEvent({ features: Viz.ml.extractFeatures(state.cleaned), action: action, choice: choice })
+      .then(function () { if (action === "chartChoice") refreshModel(); });
   }
 
   function findOp(id) {
@@ -238,11 +239,30 @@
   }
 
   // ---------- 推荐 ----------
+  function getRecommendation(ds, xKey, yKey) {
+    var rec = Viz.analyze.recommendCharts(ds, xKey, yKey);
+    var features = Viz.ml.extractFeatures(ds);
+    return { candidates: Viz.ml.rerank(rec.candidates, features), features: features };
+  }
+
+  function refreshModel() {
+    Viz.personal.listEvents().then(function (events) {
+      Viz.ml.setModel(Viz.ml.train(events));
+      var el = $("prefInfo");
+      if (!el) return;
+      var chartN = (events || []).filter(function (e) { return e.action === "chartChoice"; }).length;
+      var model = Viz.ml.getModel();
+      el.textContent = model
+        ? "已学习 " + model.sampleCount + " 次图表选择，个性化推荐已启用"
+        : "已记录 " + chartN + " 次图表选择（数据少，暂用规则推荐）";
+    });
+  }
+
   function renderRec() {
     var ds = state.cleaned;
     var xKey = $("xCol").value, yKey = $("yCol").value;
     if (!ds || !xKey || !yKey) { $("recBar").style.display = "none"; return; }
-    var rec = Viz.analyze.recommendCharts(ds, xKey, yKey);
+    var rec = getRecommendation(ds, xKey, yKey);
     var labels = ["推荐", "也可以试试", "其他"];
     var html = rec.candidates.map(function (c, i) {
       var name = Viz.charts.TYPE_NAMES[c.type] || c.type;
@@ -276,7 +296,7 @@
     if (pick.xKey) $("xCol").value = pick.xKey;
     if (pick.yKey) $("yCol").value = pick.yKey;
     if ($("zCol").value === $("xCol").value || !$("zCol").value) $("zCol").value = defaultZ();
-    var rec = Viz.analyze.recommendCharts(ds, pick.xKey, pick.yKey);
+    var rec = getRecommendation(ds, pick.xKey, pick.yKey);
     if (rec.candidates.length) $("chartType").value = rec.candidates[0].type;
     updateCtlVisibility();
     renderRec();
@@ -434,6 +454,37 @@
     $("nextPage").addEventListener("click", function () { state.page++; renderPreview(); });
 
     refreshTplList();
+
+    // 个性化偏好面板
+    refreshModel();
+    $("prefReset").addEventListener("click", function () {
+      Viz.personal.clearEvents().then(function () { refreshModel(); });
+    });
+    $("prefExport").addEventListener("click", function () {
+      Viz.personal.listEvents().then(function (events) {
+        var data = { type: "viz-model", version: 1, events: events, model: Viz.ml.getModel() };
+        var blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "小白可视化模型.json";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { a.remove(); URL.revokeObjectURL(a.href); }, 100);
+      });
+    });
+    $("prefImport").addEventListener("click", function () { $("prefFile").click(); });
+    $("prefFile").addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      f.text().then(function (t) {
+        var d = JSON.parse(t);
+        var events = (d && d.events) || [];
+        Promise.all(events.map(function (ev) {
+          return Viz.personal.logEvent({ features: ev.features, action: ev.action, choice: ev.choice });
+        })).then(function () { refreshModel(); });
+      }).catch(function (err) { showError("导入失败", err.message); });
+      e.target.value = "";
+    });
 
     // 模式切换（表格 / 文本）
     $("modeTable").addEventListener("click", function () { switchMode("table"); });

@@ -81,6 +81,14 @@
         <span class="rec-label">系统推荐：</span>
         <span id="recChips"></span>
       </div>
+      <div class="rec" id="prefBar">
+        <span class="rec-label">个性化：</span>
+        <span id="prefInfo" class="hint" style="margin:0;">已记录 0 次图表选择（数据少时用规则推荐）</span>
+        <button id="prefReset" class="ghost xs">重置学习</button>
+        <button id="prefExport" class="ghost xs">导出模型</button>
+        <button id="prefImport" class="ghost xs">导入模型</button>
+        <input type="file" id="prefFile" accept=".json" hidden>
+      </div>
       <div class="chart-controls">
         <div class="ctl"><label>X 轴列</label><select id="xCol"></select></div>
         <div class="ctl"><label>数值列 Y</label><select id="yCol"></select></div>

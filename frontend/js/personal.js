@@ -67,10 +67,36 @@
     }).catch(function () { return 0; });
   }
 
+  /** 读取全部埋点事件（P5 训练分类器用） */
+  function listEvents() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE, "readonly");
+        var req = tx.objectStore(STORE).getAll();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror = function () { reject(req.error); };
+      });
+    }).catch(function () { return []; });
+  }
+
+  /** 清空全部埋点（重置学习） */
+  function clearEvents() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).clear();
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    }).catch(function (e) { console.warn("清空失败", e); });
+  }
+
   Viz.personal = {
     DB_NAME: DB_NAME,
     DB_VERSION: DB_VERSION,
     logEvent: logEvent,
     countEvents: countEvents,
+    listEvents: listEvents,
+    clearEvents: clearEvents,
   };
 })(typeof self !== "undefined" ? self : globalThis);
