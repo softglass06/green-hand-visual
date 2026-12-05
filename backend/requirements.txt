@@ -1,0 +1,7 @@
+# 后端依赖，一次性安装：pip install -r requirements.txt
+flask            # 本机 Web 服务
+requests         # 抓网页
+beautifulsoup4   # 解析网页
+lxml             # BeautifulSoup 的解析引擎（更快）
+openpyxl         # 读写 Excel（导出能力，可选）
+selenium         # 可选：动态渲染 JS 网站（驱动 Edge）
