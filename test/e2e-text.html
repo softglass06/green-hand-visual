@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>e2e-text-testing</title>
+<style>
+  body { background: #0d1016; color: #e6ecf5; font-family: "Microsoft YaHei", sans-serif; padding: 24px; }
+  pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<h2>小白可视化 P3 文本分析端到端测试（模式 A）</h2>
+<pre id="result">运行中…</pre>
+<iframe id="app" src="../frontend/index.html" style="width:1px;height:1px;border:0;visibility:hidden"></iframe>
+
+<script>
+(function () {
+  "use strict";
+  var results = [];
+  function ok(name, cond) { results.push({ name: name, pass: !!cond }); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function waitFor(fn, timeout) { var t0 = Date.now(); while (Date.now() - t0 < (timeout || 20000)) { var v = fn(); if (v) return v; await sleep(150); } return null; }
+
+  var SAMPLE = "人工智能产业持续增长，企业盈利提高，创新加速。专家表示，下一步应完善产业政策体系，加大基础研究投入，健全数据治理与伦理规范，推动大模型技术在制造、医疗、交通、金融等领域规模化应用。";
+
+  async function run() {
+    var iframe = document.getElementById("app");
+    try {
+      await waitFor(function () { return iframe.contentWindow && iframe.contentWindow.Viz && iframe.contentDocument.getElementById("modeText") && iframe.contentDocument.readyState !== "loading"; });
+      var win = iframe.contentWindow, doc = iframe.contentDocument;
+      ok("iframe 内 Viz.nlp 已加载", !!(win.Viz && win.Viz.nlp));
+      ok("segmentit / wordcloud2 / mammoth 已加载", !!(win.Segmentit && win.WordCloud && win.mammoth));
+
+      // 切到文本模式
+      doc.getElementById("modeText").click();
+      await sleep(100);
+      ok("切换到文本模式", doc.getElementById("textMode").style.display !== "none");
+
+      // 粘贴并分析
+      doc.getElementById("textInput").value = SAMPLE;
+      doc.getElementById("textAnalyze").click();
+      var words = await waitFor(function () { return doc.getElementById("wordList").querySelectorAll(".witem").length > 0; }, 60000);
+      ok("候选词列表已生成", !!words);
+      var kwRows = await waitFor(function () { var t = doc.getElementById("kwTable"); return t && t.querySelectorAll("tr").length > 1; });
+      ok("关键词排行表已生成（含词频/TF-IDF）", !!kwRows);
+      await waitFor(function () { return doc.getElementById("kwChart").querySelector("canvas"); });
+      ok("关键词排行图（ECharts）已渲染", !!doc.getElementById("kwChart").querySelector("canvas"));
+      var senti = doc.getElementById("sentimentBadge").textContent;
+      ok("情感标注出现（正面）", senti.indexOf("正面") >= 0);
+
+      // 词云 canvas 已绘制
+      await waitFor(function () { var c = doc.getElementById("cloud"); return c && c.width > 0; });
+      ok("词云 canvas 已初始化", doc.getElementById("cloud").width > 0);
+
+      // 手动干预：添加关键词
+      doc.getElementById("addWord").value = "低空经济";
+      doc.getElementById("addBtn").click();
+      ok("手动添加关键词生效", doc.getElementById("wordList").innerHTML.indexOf("低空经济") >= 0);
+
+      // 多文件聚类
+      var mk = function (name, text) {
+        var bytes = new win.TextEncoder().encode(text);
+        return new win.File([bytes], name);
+      };
+      var files = [
+        mk("a.txt", "人工智能产业创新发展，算力基础设施和数据要素市场是关键。"),
+        mk("b.txt", "大模型技术在制造医疗交通金融等领域规模化应用，推动产业生态。"),
+        mk("c.txt", "篮球足球比赛精彩，球员表现突出，球队夺冠创造历史。"),
+      ];
+      var input = doc.getElementById("textFile");
+      var dt = new win.DataTransfer();
+      files.forEach(function (f) { dt.items.add(f); });
+      input.files = dt.files;
+      input.dispatchEvent(new win.Event("change", { bubbles: true }));
+
+      var clusters = await waitFor(function () { var b = doc.getElementById("clusterBox"); return b && b.querySelectorAll(".cluster-item").length > 0; });
+      ok("多篇文本聚类出主题簇", !!clusters);
+      ok("主题簇卡片已显示", doc.getElementById("clusterCard").style.display !== "none");
+    } catch (e) {
+      results.push({ name: "异常：" + e.message, pass: false });
+    }
+
+    var passed = results.filter(function (r) { return r.pass; }).length;
+    var allPass = passed === results.length;
+    document.title = allPass ? "E2E-TEXT-PASS" : "E2E-TEXT-FAIL";
+    document.getElementById("result").textContent =
+      "通过 " + passed + "/" + results.length + "\n" +
+      results.map(function (r) { return (r.pass ? "[通过] " : "[失败] ") + r.name; }).join("\n");
+  }
+
+  run();
+})();
+</script>
+</body>
+</html>
