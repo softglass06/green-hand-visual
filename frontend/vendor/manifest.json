@@ -13,6 +13,27 @@
       "license": "Apache-2.0",
       "source": "https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
       "file": "xlsx.full.min.js"
+    },
+    {
+      "name": "segmentit",
+      "version": "2.0.3（词典内嵌构建）",
+      "license": "MIT（npm 包未在 package.json 声明，见其仓库）",
+      "source": "参考工程 D:/workboddywork/2026-11-25-15-32-45/vendor/segmentit.js",
+      "file": "segmentit.js"
+    },
+    {
+      "name": "wordcloud2.js",
+      "version": "1.0.x",
+      "license": "MIT",
+      "source": "参考工程 D:/workboddywork/2026-11-25-15-32-45/vendor/wordcloud2.min.js",
+      "file": "wordcloud2.min.js"
+    },
+    {
+      "name": "mammoth.js",
+      "version": "1.x（browser build）",
+      "license": "BSD-2-Clause",
+      "source": "参考工程 D:/workboddywork/2026-11-25-15-32-45/vendor/mammoth.browser.min.js",
+      "file": "mammoth.browser.min.js"
     }
   ]
 }
