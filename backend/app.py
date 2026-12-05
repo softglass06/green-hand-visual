@@ -31,7 +31,16 @@ sys.path.insert(0, BASE_DIR)
 from crawler import crawler
 from dataset import crawl_to_dataset
 
-FRONTEND_DIR = os.path.normpath(os.path.join(BASE_DIR, "..", "frontend"))
+
+def get_frontend_dir():
+    """定位前端目录：PyInstaller 打包后从 _MEIPASS 取，开发时取 ../frontend。"""
+    if getattr(sys, "frozen", False):
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+        return os.path.join(base, "frontend")
+    return os.path.normpath(os.path.join(BASE_DIR, "..", "frontend"))
+
+
+FRONTEND_DIR = get_frontend_dir()
 
 VERSION = "0.3.0"
 MAX_PAGES = 10            # 最多翻几页
@@ -176,6 +185,8 @@ def crawl():
 # ---------- 启动 ----------
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     port = pick_port()
     print("=" * 44)
     print("  小白可视化后端已启动")
