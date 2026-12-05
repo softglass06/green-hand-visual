@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>e2e-ml-testing</title>
+<style>
+  body { background: #0d1016; color: #e6ecf5; font-family: "Microsoft YaHei", sans-serif; padding: 24px; }
+  pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<h2>小白可视化 P5 机器学习个性化端到端测试</h2>
+<pre id="result">运行中…</pre>
+<iframe id="app" src="../frontend/index.html" style="width:1px;height:1px;border:0;visibility:hidden"></iframe>
+
+<script>
+(function () {
+  "use strict";
+  var results = [];
+  function ok(name, cond) { results.push({ name: name, pass: !!cond }); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function waitFor(fn, timeout) { var t0 = Date.now(); while (Date.now() - t0 < (timeout || 15000)) { var v = fn(); if (v) return v; await sleep(150); } return null; }
+
+  async function uploadXlsx(iframe) {
+    var win = iframe.contentWindow, doc = iframe.contentDocument;
+    var buf = await (await fetch("fixtures/样例-中文表头.xlsx")).arrayBuffer();
+    var dt = new win.DataTransfer();
+    dt.items.add(new win.File([buf], "样例-中文表头.xlsx"));
+    var input = doc.getElementById("file");
+    input.files = dt.files;
+    input.dispatchEvent(new win.Event("change", { bubbles: true }));
+    await waitFor(function () { var t = doc.getElementById("previewTable"); return t && t.querySelectorAll("tr").length > 1; });
+    await waitFor(function () { return doc.getElementById("chart").querySelector("canvas"); });
+  }
+
+  async function run() {
+    var iframe = document.getElementById("app");
+    try {
+      await waitFor(function () { return iframe.contentWindow && iframe.contentWindow.Viz && iframe.contentDocument.getElementById("chartType") && iframe.contentDocument.readyState !== "loading"; });
+      var win = iframe.contentWindow, doc = iframe.contentDocument;
+
+      // 1. 上传 → 规则默认（pie）
+      await uploadXlsx(iframe);
+      var firstType = doc.getElementById("chartType").value;
+      ok("规则默认推荐（分类+数值 → 饼图）", firstType === "pie");
+
+      // 2. 改成 line 3 次 → 训练模型
+      var sel = doc.getElementById("chartType");
+      for (var i = 0; i < 3; i++) {
+        sel.value = "line";
+        sel.dispatchEvent(new win.Event("change", { bubbles: true }));
+        await sleep(300);
+      }
+      await waitFor(function () { return doc.getElementById("prefInfo").textContent.indexOf("已学习") >= 0; });
+      ok("偏好已学习（提示已学习 3 次）", doc.getElementById("prefInfo").textContent.indexOf("已学习") >= 0);
+
+      // 3. 重新上传相似数据 → 推荐应为 line（越用越准）
+      await uploadXlsx(iframe);
+      var learnedType = doc.getElementById("chartType").value;
+      ok("重传相似数据 → 推荐变为折线图（个性化生效）", learnedType === "line");
+
+      // 4. 清空学习 → 回退规则默认
+      doc.getElementById("prefReset").click();
+      await waitFor(function () { return doc.getElementById("prefInfo").textContent.indexOf("规则推荐") >= 0; });
+      await uploadXlsx(iframe);
+      var resetType = doc.getElementById("chartType").value;
+      ok("清空后回退规则默认（饼图）", resetType === "pie");
+    } catch (e) {
+      results.push({ name: "异常：" + e.message, pass: false });
+    }
+
+    var passed = results.filter(function (r) { return r.pass; }).length;
+    var allPass = passed === results.length;
+    document.title = allPass ? "E2E-ML-PASS" : "E2E-ML-FAIL";
+    document.getElementById("result").textContent =
+      "通过 " + passed + "/" + results.length + "\n" +
+      results.map(function (r) { return (r.pass ? "[通过] " : "[失败] ") + r.name; }).join("\n");
+  }
+
+  run();
+})();
+</script>
+</body>
+</html>
