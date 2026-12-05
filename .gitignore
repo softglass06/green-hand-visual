@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+build/
+dist/
+build_venv/
+*.spec.bak
+
+# 运行产物
+output/
+*.xlsx
+*.csv
+!frontend/vendor/*
+
+# Node（若以后用 build.js 内联）
+node_modules/
+
+# 系统
+Thumbs.db
+.DS_Store
