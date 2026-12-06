@@ -27,6 +27,9 @@
     relation: null,                           // 关联分析暂存（P7.2）
     autoDash: null,                           // 自动生成的大屏（P7.4）
     dashMode: "manual",                       // 'manual' | 'auto'
+    presenting: false,                        // 演示模式（P7.5）
+    presentIdx: 0,
+    presentTimer: null,
   };
 
   function esc(s) {
@@ -585,11 +588,53 @@
 
   // ---------- 仪表盘 ----------
   function genDash() {
+    if (state.presenting) stopPresent();
     state.autoDash = Viz.dashboard.generate(state.workspace);
     state.dashMode = "auto";
     Viz.dashboard.render($("dashGrid"), state.autoDash);
     $("clearDash").disabled = false;
     $("saveTpl").disabled = true;
+    $("exportDashHtml").disabled = !(state.autoDash && state.autoDash.sections.length);
+  }
+
+  function startPresent() {
+    if (!state.autoDash || !state.autoDash.sections.length) genDash();
+    if (!state.autoDash || !state.autoDash.sections.length) return;
+    state.presenting = true;
+    state.presentIdx = 0;
+    $("presentBtn").textContent = "⏹ 退出演示";
+    $("presentBtn").classList.add("on");
+    highlightPresent();
+    state.presentTimer = setInterval(advancePresent, 3000);
+  }
+  function advancePresent() {
+    var items = $("dashGrid").querySelectorAll(".dsec");
+    if (!items.length) return;
+    state.presentIdx = (state.presentIdx + 1) % items.length;
+    highlightPresent();
+    items[state.presentIdx].scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function highlightPresent() {
+    var items = $("dashGrid").querySelectorAll(".dsec");
+    items.forEach(function (el, i) { el.classList.toggle("present-on", i === state.presentIdx); });
+  }
+  function stopPresent() {
+    state.presenting = false;
+    if (state.presentTimer) { clearInterval(state.presentTimer); state.presentTimer = null; }
+    var items = $("dashGrid").querySelectorAll(".dsec");
+    items.forEach(function (el) { el.classList.remove("present-on"); });
+    $("presentBtn").textContent = "▶ 演示模式";
+    $("presentBtn").classList.remove("on");
+  }
+
+  function exportDashHtml() {
+    if (!state.autoDash || !state.autoDash.sections.length) { showError("还没有大屏，请先一键生成"); return; }
+    fetch("vendor/echarts.min.js").then(function (r) { return r.text(); }).catch(function () { return null; }).then(function (src) {
+      var opts = {};
+      if (src && src.indexOf("echarts") >= 0) opts.inlineEcharts = src;
+      try { Viz.export.exportDashboardHtmlFile(state.autoDash, "数据大屏报告", opts); }
+      catch (e) { showError("导出失败", e.message); }
+    });
   }
 
   function renderDashboard() {
@@ -722,12 +767,16 @@
       renderDashboard();
     });
     $("clearDash").addEventListener("click", function () {
+      if (state.presenting) stopPresent();
       state.dashboard = [];
       state.autoDash = null;
       state.dashMode = "manual";
+      $("exportDashHtml").disabled = true;
       renderDashboard();
     });
     $("genDash").addEventListener("click", genDash);
+    $("presentBtn").addEventListener("click", function () { if (state.presenting) stopPresent(); else startPresent(); });
+    $("exportDashHtml").addEventListener("click", exportDashHtml);
     $("saveTpl").addEventListener("click", saveTpl);
     $("loadTpl").addEventListener("click", loadTpl);
     $("delTpl").addEventListener("click", delTpl);

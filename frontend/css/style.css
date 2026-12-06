@@ -140,10 +140,12 @@ table.preview tr:hover td { background: var(--chip1); }
 .dash-empty { grid-column: 1/-1; text-align: center; color: var(--faint); font-size: 12.5px; padding: 28px 10px; }
 
 /* 智能大屏模块（P7.4） */
-.dsec { border: 1px solid var(--line); border-radius: 10px; background: var(--chartbg); padding: 14px; animation: dsecIn .4s ease both; min-width: 0; }
+.dsec { border: 1px solid var(--line); border-radius: 10px; background: var(--chartbg); padding: 14px; animation: dsecIn .4s ease both; min-width: 0; transition: border-color .3s, box-shadow .3s, transform .3s; }
 .dsec.dsize-full { grid-column: 1 / -1; }
 .dsec.dsize-half { grid-column: span 1; }
+.dsec.present-on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 8px 30px rgba(94, 234, 212, .16); transform: translateY(-2px); }
 @keyframes dsecIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#presentBtn.on { background: var(--warn); color: #062b26; border-color: var(--warn); font-weight: 600; }
 .dsec-head { margin-bottom: 8px; }
 .dsec-title { font-size: 12.5px; color: var(--dim); font-weight: 600; }
 .dsec .dchart { width: 100%; height: 260px; }
