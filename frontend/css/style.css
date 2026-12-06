@@ -139,6 +139,25 @@ table.preview tr:hover td { background: var(--chip1); }
 .dash-item .dclose:hover { color: var(--red); }
 .dash-empty { grid-column: 1/-1; text-align: center; color: var(--faint); font-size: 12.5px; padding: 28px 10px; }
 
+/* 智能大屏模块（P7.4） */
+.dsec { border: 1px solid var(--line); border-radius: 10px; background: var(--chartbg); padding: 14px; animation: dsecIn .4s ease both; min-width: 0; }
+.dsec.dsize-full { grid-column: 1 / -1; }
+.dsec.dsize-half { grid-column: span 1; }
+@keyframes dsecIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.dsec-head { margin-bottom: 8px; }
+.dsec-title { font-size: 12.5px; color: var(--dim); font-weight: 600; }
+.dsec .dchart { width: 100%; height: 260px; }
+.dsec .dinsight { margin-top: 8px; font-size: 12px; color: var(--txt); line-height: 1.65; border-top: 1px solid var(--line); padding-top: 7px; }
+.dsec .dinsight-label { margin-right: 4px; }
+.dsec .dtext { font-size: 12.5px; color: var(--txt); line-height: 1.7; }
+.dsec .dtext.loading { color: var(--faint); }
+.kpi-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.kpi { flex: 1 1 140px; min-width: 120px; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; }
+.kpi-val { font-size: 22px; font-weight: 700; color: var(--acc); line-height: 1.2; }
+.kpi-label { font-size: 11.5px; color: var(--dim); margin-top: 3px; }
+.kpi-detail { font-size: 10.5px; color: var(--faint); margin-top: 2px; }
+.dwordcloud { display: block; margin-top: 10px; }
+
 .hint { font-size: 12px; color: var(--faint); margin-top: 8px; line-height: 1.55; }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #241a1e; border: 1px solid #54343a; color: #fda4af; padding: 10px 16px; border-radius: 10px; font-size: 13px; max-width: 90vw; z-index: 99; display: none; }
 #toast details { margin-top: 4px; color: var(--faint); font-size: 11.5px; }

@@ -7,7 +7,7 @@
   "use strict";
   var Viz = (root.Viz = root.Viz || {});
 
-  var SENT = { positive: "积极", negative: "消极", neutral: "中性" };
+  var SENT = { positive: "正面", negative: "负面", neutral: "中性" };
 
   // ---------- 数字格式化 ----------
   function round(x, p) {

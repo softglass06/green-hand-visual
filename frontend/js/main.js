@@ -25,6 +25,8 @@
     lastFile: null,
     workspace: Viz.pool.createWorkspace(),   // 数据源池（P7.1）
     relation: null,                           // 关联分析暂存（P7.2）
+    autoDash: null,                           // 自动生成的大屏（P7.4）
+    dashMode: "manual",                       // 'manual' | 'auto'
   };
 
   function esc(s) {
@@ -88,6 +90,7 @@
   }
 
   function loadTableDataset(ds) {
+    Viz.analyze.inferTypes(ds); // 先推断列类型，buildDefaultChain 才能识别数值列（否则 fillMissing 无法自动加入）
     var item = Viz.pool.addItem(state.workspace, {
       kind: "table", name: ds.name, source: ds.source || "upload", raw: ds,
     });
@@ -581,6 +584,14 @@
   }
 
   // ---------- 仪表盘 ----------
+  function genDash() {
+    state.autoDash = Viz.dashboard.generate(state.workspace);
+    state.dashMode = "auto";
+    Viz.dashboard.render($("dashGrid"), state.autoDash);
+    $("clearDash").disabled = false;
+    $("saveTpl").disabled = true;
+  }
+
   function renderDashboard() {
     var grid = $("dashGrid");
     grid.innerHTML = "";
@@ -688,12 +699,14 @@
       document.body.setAttribute("data-theme", this.value);
       Viz.charts.setTheme(this.value);
       renderChart();
-      renderDashboard();
+      if (state.dashMode === "auto" && state.autoDash) Viz.dashboard.render($("dashGrid"), state.autoDash);
+      else renderDashboard();
     });
     $("palette").addEventListener("change", function () {
       Viz.charts.setPalette(parseInt(this.value, 10));
       renderChart();
-      renderDashboard();
+      if (state.dashMode === "auto" && state.autoDash) Viz.dashboard.render($("dashGrid"), state.autoDash);
+      else renderDashboard();
       logEvent("palette", this.value);
     });
 
@@ -703,10 +716,18 @@
 
     $("addDash").addEventListener("click", function () {
       if (!state.spec) return;
+      state.dashMode = "manual";
+      state.autoDash = null;
       state.dashboard.push({ spec: state.spec });
       renderDashboard();
     });
-    $("clearDash").addEventListener("click", function () { state.dashboard = []; renderDashboard(); });
+    $("clearDash").addEventListener("click", function () {
+      state.dashboard = [];
+      state.autoDash = null;
+      state.dashMode = "manual";
+      renderDashboard();
+    });
+    $("genDash").addEventListener("click", genDash);
     $("saveTpl").addEventListener("click", saveTpl);
     $("loadTpl").addEventListener("click", loadTpl);
     $("delTpl").addEventListener("click", delTpl);
@@ -770,6 +791,7 @@
   Viz.app.loadFiles = loadFiles;
   Viz.app.addTextItem = addTextItem;
   Viz.app.renderPool = renderPool;
+  Viz.app.genDash = genDash;
   Viz.app.switchMode = switchMode;
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
