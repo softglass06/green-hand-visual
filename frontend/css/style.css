@@ -122,6 +122,12 @@ table.preview tr:hover td { background: var(--chip1); }
 .chart-head h3 { margin: 0; font-size: 13px; color: var(--txt); font-weight: 600; }
 .chart-head .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
+/* 图文解读（P7.3） */
+.insight-box { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 11px; }
+.insight-label { font-size: 11.5px; color: var(--dim); font-weight: 600; margin-bottom: 5px; }
+.insight-text { font-size: 12.5px; color: var(--txt); line-height: 1.7; }
+.insight-text:empty::before { content: "暂无解读"; color: var(--faint); }
+
 /* 仪表盘 */
 .dash-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }

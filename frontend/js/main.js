@@ -191,6 +191,7 @@
     $("chartTitle").textContent = "图表";
     $("chartHint").style.display = "flex";
     $("chartHint").textContent = "上传文件并选择列后，这里会生成图表";
+    $("insightBox").style.display = "none";
     ["exportPng", "exportCsv", "exportJson", "addDash"].forEach(function (id) { $(id).disabled = true; });
   }
 
@@ -568,10 +569,14 @@
       state.chart = Viz.charts.render($("chart"), spec);
       $("chartTitle").textContent = spec.title;
       hint.style.display = "none";
+      // P7.3 图文解读
+      $("insightBox").style.display = "";
+      $("insightText").textContent = Viz.insight.describeTable(ds, { xKey: xKey, yKey: yKey, agg: $("agg").value });
       ["exportPng", "exportCsv", "exportJson", "addDash"].forEach(function (id) { $(id).disabled = false; });
     } catch (err) {
       hint.style.display = "flex";
       hint.textContent = "无法生成图表：" + err.message;
+      $("insightBox").style.display = "none";
     }
   }
 

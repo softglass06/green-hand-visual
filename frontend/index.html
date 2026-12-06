@@ -159,6 +159,10 @@
         </div>
         <div id="chart"></div>
         <div id="chartHint">上传文件并选择列后，这里会生成图表</div>
+        <div class="insight-box" id="insightBox" style="display:none;">
+          <div class="insight-label">📖 图文解读</div>
+          <div class="insight-text" id="insightText"></div>
+        </div>
       </div>
     </section>
 
@@ -230,6 +234,11 @@
       </div>
 
       <div class="tcol-right">
+        <section class="card" id="textInsightCard" style="display:none;">
+          <h2>📖 图文解读</h2>
+          <div class="insight-text" id="textInsight"></div>
+        </section>
+
         <section class="card">
           <div class="cardhead">
             <h2>关键词排行 <span id="sentimentBadge" class="stat"></span></h2>
@@ -296,6 +305,7 @@
 <script src="js/import.js"></script>
 <script src="js/pool.js"></script>
 <script src="js/relate.js"></script>
+<script src="js/insight.js"></script>
 <script src="js/main.js"></script>
 <script src="vendor/segmentit.js"></script>
 <script src="vendor/wordcloud2.min.js"></script>

@@ -102,6 +102,7 @@
     renderKwTable();
     renderKwChart();
     renderSentiment();
+    renderInsight();
     scheduleDraw();
   }
 
@@ -167,6 +168,17 @@
     if (!state.sentiment) { el.textContent = ""; return; }
     var s = state.sentiment;
     el.textContent = "情感：" + (Viz.nlp.SENTIMENT_LABELS[s.label] || s.label) + "（粗略结果，正 " + s.positive + " / 负 " + s.negative + "）";
+  }
+
+  function renderInsight() {
+    var card = $("textInsightCard"), el = $("textInsight");
+    if (!card || !el) return;
+    var txt = Viz.insight.describeText({
+      chars: state.chars, tokenCount: state.tokens,
+      sentiment: state.sentiment, keywords: state.keywords,
+    });
+    card.style.display = (txt && state.chars) ? "" : "none";
+    el.textContent = txt;
   }
 
   // ---------- 词云 ----------
