@@ -24,6 +24,7 @@
     pageSize: 50,
     lastFile: null,
     workspace: Viz.pool.createWorkspace(),   // 数据源池（P7.1）
+    relation: null,                           // 关联分析暂存（P7.2）
   };
 
   function esc(s) {
@@ -201,6 +202,7 @@
     if (!items.length) {
       box.innerHTML = '<div class="pool-empty">还没有数据源。拖入多个文件（Excel / CSV / 文本），会在这里列出。</div>';
       if (clearBtn) clearBtn.disabled = true;
+      renderRelation();
       return;
     }
     if (clearBtn) clearBtn.disabled = false;
@@ -233,6 +235,8 @@
         removeItemFromPool(btn.getAttribute("data-del"));
       });
     });
+
+    renderRelation();
   }
 
   function removeItemFromPool(id) {
@@ -245,6 +249,101 @@
     }
     if (wasActive) activateItem(Viz.pool.getActive(state.workspace));
     else renderPool();
+  }
+
+  // ---------- 关联分析（P7.2） ----------
+  function cleanedOf(item) {
+    return Viz.clean.applyChain(item.raw, item.chain).dataset;
+  }
+
+  function clearRelationResult() {
+    $("relResult").textContent = "";
+    $("relAction").style.display = "none";
+    $("relKeyWrap").style.display = "none";
+    state.relation = null;
+  }
+
+  function renderRelation() {
+    var card = $("relationCard");
+    if (!card) return;
+    var tables = state.workspace.items.filter(function (it) { return it.kind === "table"; });
+    if (tables.length < 2) { card.style.display = "none"; return; }
+    card.style.display = "";
+    ["relA", "relB"].forEach(function (id) {
+      var sel = $(id), prev = sel.value;
+      sel.innerHTML = "";
+      tables.forEach(function (it) {
+        var o = document.createElement("option");
+        o.value = it.id;
+        o.textContent = it.name + "（" + it.raw.rows.length + "行×" + it.raw.columns.length + "列）";
+        sel.appendChild(o);
+      });
+      if (prev && hasOption(sel, prev)) sel.value = prev;
+    });
+    if ($("relA").value === $("relB").value) {
+      for (var i = 0; i < tables.length; i++) {
+        if (tables[i].id !== $("relA").value) { $("relB").value = tables[i].id; break; }
+      }
+    }
+  }
+
+  function relAnalyze() {
+    var aId = $("relA").value, bId = $("relB").value;
+    clearRelationResult();
+    var a = Viz.pool.getItem(state.workspace, aId);
+    var b = Viz.pool.getItem(state.workspace, bId);
+    if (!a || !b || a.id === b.id) { $("relResult").textContent = "请选择两个不同的表格数据源"; return; }
+    var dsA = cleanedOf(a), dsB = cleanedOf(b);
+    Viz.analyze.inferTypes(dsA); Viz.analyze.inferTypes(dsB);
+    var sug = Viz.relate.suggestRelation(dsA, dsB);
+    state.relation = { aId: aId, bId: bId, sug: sug };
+    if (!sug.candidates.length) {
+      $("relResult").textContent = "这两个表没有找到明显的共同字段或一致结构，暂不自动合并，请换一组试试。";
+      return;
+    }
+    var top = sug.candidates[0];
+    if (top.type === "concat") {
+      $("relKeyWrap").style.display = "none";
+      $("relResult").textContent = "建议：纵向拼接。" + top.reason;
+    } else {
+      var ksel = $("relKey");
+      ksel.innerHTML = top.keyPairs.map(function (kp, i) {
+        return '<option value="' + i + '">' + esc(kp.leftName) + " ← " + esc(kp.rightName) + "</option>";
+      }).join("");
+      $("relKeyWrap").style.display = "";
+      $("relResult").textContent = "建议：横向关联。" + top.reason;
+    }
+    $("relAction").style.display = "";
+  }
+
+  function relDo() {
+    if (!state.relation) return;
+    var a = Viz.pool.getItem(state.workspace, state.relation.aId);
+    var b = Viz.pool.getItem(state.workspace, state.relation.bId);
+    if (!a || !b) { clearRelationResult(); renderRelation(); return; }
+    var dsA = cleanedOf(a), dsB = cleanedOf(b);
+    Viz.analyze.inferTypes(dsA); Viz.analyze.inferTypes(dsB);
+    var top = state.relation.sug.candidates[0];
+    var merged;
+    try {
+      if (top.type === "concat") {
+        merged = Viz.relate.concat(dsA, dsB);
+      } else {
+        var kp = top.keyPairs[+($("relKey").value || 0)] || top.keyPairs[0];
+        merged = Viz.relate.innerJoin(dsA, dsB, kp.leftKey, kp.rightKey);
+      }
+    } catch (e) {
+      $("relResult").textContent = "合并失败：" + e.message;
+      return;
+    }
+    if (!merged.rows.length) {
+      $("relResult").textContent = "合并结果为空（没有匹配到的共同值），请换一组字段或数据。";
+      return;
+    }
+    loadTableDataset(merged);
+    $("relAction").style.display = "none";
+    state.relation = null;
+    $("relResult").textContent = "已生成「" + merged.name + "」并加入数据源池（共 " + merged.rows.length + " 行），已自动出图。";
   }
 
   // ---------- 清洗 ----------
@@ -562,6 +661,11 @@
       resetAnalysis();
       renderPool();
     });
+
+    $("relAnalyze").addEventListener("click", relAnalyze);
+    $("relDo").addEventListener("click", relDo);
+    $("relA").addEventListener("change", clearRelationResult);
+    $("relB").addEventListener("change", clearRelationResult);
 
     $("resetChain").addEventListener("click", function () {
       state.chain = Viz.clean.buildDefaultChain(state.raw);

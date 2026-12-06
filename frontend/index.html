@@ -29,6 +29,20 @@
     </div>
   </section>
 
+  <section class="card" id="relationCard" style="display:none;">
+    <h2>🔗 关联分析 <span class="tagline">两个表按共同字段合并 / 纵向拼接，做综合测试分析</span></h2>
+    <div class="row rel-row">
+      <div class="ctl relctl"><label>数据源 A（左表）</label><select id="relA"></select></div>
+      <div class="ctl relctl"><label>数据源 B（右表）</label><select id="relB"></select></div>
+      <div class="ctl relctl" id="relKeyWrap" style="display:none;"><label>关联字段</label><select id="relKey"></select></div>
+      <button id="relAnalyze" class="primary">分析关联</button>
+    </div>
+    <div id="relResult" class="hint"></div>
+    <div id="relAction" style="display:none;" class="row">
+      <button id="relDo" class="primary">执行合并并加入数据池</button>
+    </div>
+  </section>
+
   <div class="modes">
     <button class="mode-btn active" id="modeTable">📊 表格数据</button>
     <button class="mode-btn" id="modeText">📝 文本分析</button>
@@ -281,6 +295,7 @@
 <script src="js/export.js"></script>
 <script src="js/import.js"></script>
 <script src="js/pool.js"></script>
+<script src="js/relate.js"></script>
 <script src="js/main.js"></script>
 <script src="vendor/segmentit.js"></script>
 <script src="vendor/wordcloud2.min.js"></script>

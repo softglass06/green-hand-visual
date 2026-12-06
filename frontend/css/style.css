@@ -161,6 +161,11 @@ footer { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line);
 .pool-item .pdel:hover { color: var(--red); }
 .pool-empty { width: 100%; text-align: center; color: var(--faint); font-size: 12.5px; padding: 18px 10px; }
 
+/* 关联分析（P7.2） */
+.rel-row { align-items: flex-end; }
+.relctl { flex: 1 1 180px; min-width: 150px; margin-bottom: 0; }
+.relctl select { width: 100%; }
+
 /* 文本模式两栏 */
 .tlayout { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
 .tcol-left, .tcol-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
