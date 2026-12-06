@@ -23,6 +23,7 @@
     page: 1,
     pageSize: 50,
     lastFile: null,
+    workspace: Viz.pool.createWorkspace(),   // 数据源池（P7.1）
   };
 
   function esc(s) {
@@ -51,56 +52,199 @@
     return null;
   }
 
-  // ---------- 载入 ----------
-  function loadTableDataset(ds) {
-    state.raw = ds;
-    Viz.analyze.inferTypes(ds);
-    state.chain = Viz.clean.buildDefaultChain(ds);
-    if (!ds.rows.length) {
-      $("fileName").textContent = ds.name || "空数据";
+  // ---------- 载入（多文件 → 数据源池，P7.1） ----------
+  var TABLE_EXT = { xlsx: 1, xls: 1, csv: 1, tsv: 1, json: 1 };
+  var TEXT_EXT = { txt: 1, md: 1, docx: 1 };
+
+  function activateTable(item) {
+    state.raw = item.raw;
+    state.chain = item.chain;
+    Viz.analyze.inferTypes(state.raw);
+    if (!state.raw.rows.length) {
+      $("fileName").textContent = item.name || "空数据";
       $("importHint").textContent = "这个文件没有数据行，请换一个文件";
       showError("没有可分析的数据", "文件里没有数据行，请确认内容后重试");
       return;
     }
+    $("fileName").textContent = item.name;
+    if (item.file && item.raw.meta && item.raw.meta.encoding === "utf-8") $("encoding").value = "utf-8";
+    else if (item.file && item.raw.meta && item.raw.meta.encoding === "gb18030") $("encoding").value = "gb18030";
+    else $("encoding").value = "";
+    $("reparse").disabled = !item.file;
     applyCleanChain();
   }
 
-  function loadFile(file) {
-    if (!file) return;
-    clearError();
-    state.lastFile = file;
-    $("fileName").textContent = "正在解析 " + file.name + " …";
-    $("importHint").textContent = "";
-    $("reparse").disabled = true;
+  function activateItem(item) {
+    Viz.pool.setActive(state.workspace, item.id);
+    if (item.kind === "text") {
+      Viz.app.loadText(item.text || "", item.name);
+      switchMode("text");
+    } else {
+      activateTable(item);
+      switchMode("table");
+    }
+    renderPool();
+  }
 
-    Viz.import.parseFile(file).then(function (ds) {
-      loadTableDataset(ds);
-      $("fileName").textContent = file.name;
-      if (ds.meta.encoding === "utf-8") $("encoding").value = "utf-8";
-      else if (ds.meta.encoding === "gb18030") $("encoding").value = "gb18030";
-      else $("encoding").value = "";
-      $("reparse").disabled = false;
-      $("importHint").textContent = "原始 " + ds.rows.length + " 行 × " + ds.columns.length + " 列 · 清洗后 " + state.cleaned.rows.length + " 行";
-    }).catch(function (err) {
-      $("fileName").textContent = "解析失败";
-      showError("文件解析失败，请确认格式正确后重试", err.message);
+  function loadTableDataset(ds) {
+    var item = Viz.pool.addItem(state.workspace, {
+      kind: "table", name: ds.name, source: ds.source || "upload", raw: ds,
+    });
+    item.chain = Viz.clean.buildDefaultChain(ds);
+    activateItem(item);
+    return item;
+  }
+
+  function addTextItem(text, name, source) {
+    var item = Viz.pool.addItem(state.workspace, {
+      kind: "text", name: name || "文本", source: source || "paste", text: text || "",
+    });
+    activateItem(item);
+    return item;
+  }
+
+  function readTextFile(file) {
+    var ext = Viz.import.extOf(file.name);
+    return file.arrayBuffer().then(function (buf) {
+      if (ext === "docx") {
+        if (typeof mammoth === "undefined") throw new Error("docx 解析组件未加载");
+        return mammoth.extractRawText({ arrayBuffer: buf }).then(function (r) { return r.value; });
+      }
+      var txt = new TextDecoder("utf-8").decode(buf);
+      if (txt.indexOf("�") >= 0) txt = new TextDecoder("gb18030").decode(buf);
+      return txt;
+    });
+  }
+
+  function loadOneFile(file) {
+    var ext = Viz.import.extOf(file.name);
+    if (TABLE_EXT[ext]) {
+      return Viz.import.parseFile(file).then(function (ds) {
+        state.lastFile = file;
+        var item = loadTableDataset(ds);
+        item.file = file;
+      });
+    }
+    if (TEXT_EXT[ext]) {
+      return readTextFile(file).then(function (text) { addTextItem(text, file.name, "upload"); });
+    }
+    return Promise.reject(new Error("不支持的格式 ." + ext + "（支持 xlsx/xls/csv/tsv/json/txt/md/docx）"));
+  }
+
+  function loadFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    clearError();
+    $("importHint").textContent = "正在解析 " + files.length + " 个文件…";
+    var okN = 0, errN = 0;
+    var p = Promise.resolve();
+    files.forEach(function (file) {
+      p = p.then(function () {
+        return loadOneFile(file).then(function () { okN++; }).catch(function (err) {
+          errN++;
+          showError("「" + file.name + "」解析失败：" + ((err && err.message) || err), "");
+        });
+      });
+    });
+    p.then(function () {
+      renderPool();
+      if (okN === 0 && errN > 0) return;
+      var msg;
+      if (files.length === 1 && errN === 0) {
+        var it = Viz.pool.getActive(state.workspace);
+        if (it && it.kind === "table" && it.raw) msg = "原始 " + it.raw.rows.length + " 行 × " + it.raw.columns.length + " 列 · 清洗后 " + (state.cleaned ? state.cleaned.rows.length : 0) + " 行";
+        else if (it && it.kind === "text") msg = "已载入文本，共 " + (it.text || "").length + " 字";
+      }
+      if (!msg) {
+        var c = Viz.pool.count(state.workspace);
+        msg = "数据源池共 " + c.total + " 个（表格 " + c.table + "、文本 " + c.text + "）";
+      }
+      $("importHint").textContent = msg;
     });
   }
 
   function reparse() {
-    if (!state.lastFile) return;
+    var item = Viz.pool.getActive(state.workspace);
+    if (!item || item.kind !== "table" || !item.file) return;
     var enc = $("encoding").value || undefined;
     var opts = { forceSync: true };
     if (enc) opts.encoding = enc;
-    $("fileName").textContent = "正在重新解析 " + state.lastFile.name + " …";
-    Viz.import.parseFile(state.lastFile, opts).then(function (ds) {
-      state.raw = ds;
-      Viz.analyze.inferTypes(ds);
-      state.chain = Viz.clean.buildDefaultChain(ds);
-      $("fileName").textContent = state.lastFile.name;
-      applyCleanChain();
+    $("fileName").textContent = "正在重新解析 " + item.file.name + " …";
+    Viz.import.parseFile(item.file, opts).then(function (ds) {
+      item.raw = ds;
+      item.chain = Viz.clean.buildDefaultChain(ds);
+      activateTable(item);
       $("importHint").textContent = "原始 " + ds.rows.length + " 行 · 清洗后 " + state.cleaned.rows.length + " 行（编码 " + (ds.meta.encoding || "—") + "）";
     }).catch(function (err) { showError("重新解析失败", err.message); });
+  }
+
+  // ---------- 数据源池面板（P7.1） ----------
+  function resetAnalysis() {
+    state.raw = null; state.cleaned = null; state.chain = [];
+    state.spec = null; state.chart = null;
+    $("fileName").textContent = "尚未选择文件";
+    $("importHint").textContent = "";
+    $("previewWrap").style.display = "none";
+    $("previewEmpty").style.display = "";
+    $("recBar").style.display = "none";
+    $("chartTitle").textContent = "图表";
+    $("chartHint").style.display = "flex";
+    $("chartHint").textContent = "上传文件并选择列后，这里会生成图表";
+    ["exportPng", "exportCsv", "exportJson", "addDash"].forEach(function (id) { $(id).disabled = true; });
+  }
+
+  function renderPool() {
+    var box = $("poolList");
+    var clearBtn = $("poolClear");
+    var items = state.workspace.items;
+    if (!box) return;
+    if (!items.length) {
+      box.innerHTML = '<div class="pool-empty">还没有数据源。拖入多个文件（Excel / CSV / 文本），会在这里列出。</div>';
+      if (clearBtn) clearBtn.disabled = true;
+      return;
+    }
+    if (clearBtn) clearBtn.disabled = false;
+    box.innerHTML = items.map(function (it) {
+      var active = it.id === state.workspace.activeId ? " active" : "";
+      var icon = it.kind === "table" ? "📊" : "📝";
+      var kindLabel = it.kind === "table" ? "表格" : "文本";
+      var meta = "";
+      if (it.kind === "table" && it.raw) meta = it.raw.rows.length + " 行 × " + it.raw.columns.length + " 列";
+      else if (it.kind === "text") meta = (it.text || "").length + " 字";
+      return '<div class="pool-item' + active + '" data-id="' + esc(it.id) + '">'
+        + '<span class="picon">' + icon + '</span>'
+        + '<span class="pname" title="' + esc(it.name) + '">' + esc(it.name) + '</span>'
+        + '<span class="pkind">' + kindLabel + '</span>'
+        + '<span class="pmeta">' + esc(meta) + '</span>'
+        + '<button class="pdel" data-del="' + esc(it.id) + '" title="移除">&times;</button>'
+        + '</div>';
+    }).join("");
+
+    box.querySelectorAll(".pool-item").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        if (e.target.closest(".pdel")) return;
+        var item = Viz.pool.getItem(state.workspace, el.getAttribute("data-id"));
+        if (item) activateItem(item);
+      });
+    });
+    box.querySelectorAll(".pdel").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        removeItemFromPool(btn.getAttribute("data-del"));
+      });
+    });
+  }
+
+  function removeItemFromPool(id) {
+    var wasActive = state.workspace.activeId === id;
+    Viz.pool.removeItem(state.workspace, id);
+    if (!state.workspace.items.length) {
+      resetAnalysis();
+      renderPool();
+      return;
+    }
+    if (wasActive) activateItem(Viz.pool.getActive(state.workspace));
+    else renderPool();
   }
 
   // ---------- 清洗 ----------
@@ -408,10 +552,16 @@
     drop.addEventListener("click", function () { $("file").click(); });
     drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
-    drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); loadFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
-    $("file").addEventListener("change", function (e) { loadFile(e.target.files && e.target.files[0]); e.target.value = ""; });
+    drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); loadFiles(e.dataTransfer && e.dataTransfer.files); });
+    $("file").addEventListener("change", function (e) { loadFiles(e.target.files); e.target.value = ""; });
     $("reparse").addEventListener("click", reparse);
     $("encoding").addEventListener("change", reparse);
+
+    $("poolClear").addEventListener("click", function () {
+      state.workspace = Viz.pool.createWorkspace();
+      resetAnalysis();
+      renderPool();
+    });
 
     $("resetChain").addEventListener("click", function () {
       state.chain = Viz.clean.buildDefaultChain(state.raw);
@@ -508,6 +658,9 @@
   // 供 backend.js 等跨模块调用
   Viz.app = Viz.app || {};
   Viz.app.loadTableDataset = loadTableDataset;
+  Viz.app.loadFiles = loadFiles;
+  Viz.app.addTextItem = addTextItem;
+  Viz.app.renderPool = renderPool;
   Viz.app.switchMode = switchMode;
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);

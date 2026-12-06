@@ -19,6 +19,16 @@
     <div class="badges"><span>本地离线</span><span>数据不上传</span><span>自动推荐图表</span><span>可导出 PNG / CSV</span></div>
   </header>
 
+  <section class="card pool">
+    <div class="pool-head">
+      <h2>🗂️ 数据源池 <span class="tagline">多个文件可同台共存，点击切换当前分析的数据源</span></h2>
+      <button id="poolClear" class="ghost xs" disabled>清空全部</button>
+    </div>
+    <div class="pool-list" id="poolList">
+      <div class="pool-empty">还没有数据源。拖入多个文件（Excel / CSV / 文本），会在这里列出。</div>
+    </div>
+  </section>
+
   <div class="modes">
     <button class="mode-btn active" id="modeTable">📊 表格数据</button>
     <button class="mode-btn" id="modeText">📝 文本分析</button>
@@ -28,10 +38,10 @@
     <section class="card">
       <h2><span class="stepno">1</span> 数据来源 <span class="tagline">拖入或选择文件，支持 .xlsx .xls .csv .tsv .txt .json</span></h2>
       <div id="drop" class="drop">
-        <b>把文件拖到这里</b>，或 <b>点击选择文件</b>
-        <div class="sub">含中文表头的 Excel、GBK 编码的 CSV 都能正确识别</div>
+        <b>把文件拖到这里</b>，或 <b>点击选择文件</b>（可多选）
+        <div class="sub">支持 Excel / CSV / JSON / TXT / Markdown / docx，可一次拖入多个、多个不同类型</div>
       </div>
-      <input type="file" id="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.json" hidden>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv,.tsv,.json,.txt,.md,.docx" multiple hidden>
       <div class="filebar">
         <span id="fileName" class="meta-line">尚未选择文件</span>
         <label style="font-size:12px;color:var(--dim);margin-left:auto;">编码
@@ -270,6 +280,7 @@
 <script src="js/personal.js"></script>
 <script src="js/export.js"></script>
 <script src="js/import.js"></script>
+<script src="js/pool.js"></script>
 <script src="js/main.js"></script>
 <script src="vendor/segmentit.js"></script>
 <script src="vendor/wordcloud2.min.js"></script>

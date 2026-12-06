@@ -67,10 +67,8 @@
         clearTimeout(timer);
         if (dataset.kind === "table") {
           Viz.app.loadTableDataset(dataset);
-          Viz.app.switchMode("table");
         } else {
-          Viz.app.loadText(dataset.text || "", dataset.name || "网页正文");
-          Viz.app.switchMode("text");
+          Viz.app.addTextItem(dataset.text || "", dataset.name || "网页正文", "crawl");
         }
         note.textContent = "抓取完成：" + (dataset.name || url);
       }).catch(function (err) {

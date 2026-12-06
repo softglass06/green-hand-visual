@@ -145,6 +145,22 @@ footer { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line);
 .mode-btn { font-size: 13px; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--dim); cursor: pointer; transition: .15s; }
 .mode-btn.active { background: var(--acc); color: #062b26; border-color: var(--acc); font-weight: 600; }
 
+/* 数据源池（P7.1） */
+.pool { margin-bottom: 16px; }
+.pool-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.pool-head h2 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.pool-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.pool-item { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; cursor: pointer; transition: .15s; min-width: 0; }
+.pool-item:hover { border-color: var(--acc); }
+.pool-item.active { border-color: var(--acc); background: var(--chip1); }
+.pool-item .picon { font-size: 15px; flex: none; }
+.pool-item .pname { font-size: 12.5px; color: var(--txt); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pool-item .pkind { font-size: 9.5px; color: var(--acc); border: 1px solid #1f5248; border-radius: 4px; padding: 1px 6px; flex: none; }
+.pool-item .pmeta { font-size: 11px; color: var(--faint); flex: none; }
+.pool-item .pdel { border: none; background: transparent; color: var(--faint); font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; flex: none; }
+.pool-item .pdel:hover { color: var(--red); }
+.pool-empty { width: 100%; text-align: center; color: var(--faint); font-size: 12.5px; padding: 18px 10px; }
+
 /* 文本模式两栏 */
 .tlayout { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
 .tcol-left, .tcol-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
