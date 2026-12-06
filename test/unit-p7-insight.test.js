@@ -84,7 +84,7 @@ t("describeText 文本解读", () => {
     keywords: [{ term: "AI", weight: 0.8 }, { term: "数据", weight: 0.6 }],
   });
   assert.ok(s.indexOf("全文共 100 字") >= 0, s);
-  assert.ok(s.indexOf("情感倾向为「积极」") >= 0, s);
+  assert.ok(s.indexOf("情感倾向为「正面」") >= 0, s);
   assert.ok(s.indexOf("AI、数据") >= 0, s);
 });
 t("describeText 无内容 → 提示", () => {
