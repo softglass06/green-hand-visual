@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数览（DataLens）——多源数据智能分析助手</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/workspace.css">
+<link rel="stylesheet" href="css/audit.css">
+<link rel="stylesheet" href="css/audit-board.css">
+</head>
+<body data-page="audit" data-theme="light">
+<div class="side-shade" id="sideShade"></div>
+<aside id="sidebar" class="sidebar" aria-label="工作台">
+  <div class="wordmark"><img src="mark.svg" width="35" height="35" alt=""><strong>数览</strong>
+    <button id="closeSide" class="icon-btn" aria-label="收起菜单"><i data-icon="close"></i></button>
+  </div>
+  <button class="primary new-task" id="newTask"><i data-icon="plus" data-size="20"></i>新建核对</button>
+  <nav class="nav-list" aria-label="功能">
+    <div class="side-label">工作空间</div>
+    <button data-page="audit" id="modeAudit" aria-current="page"><i data-icon="audit"></i>名单核对</button>
+    <button data-page="data" id="modeTable"><i data-icon="data"></i>数据管理<span id="sourceCount" hidden></span></button>
+    <button data-page="charts"><i data-icon="bars"></i>图表分析</button>
+    <button data-page="text" id="modeText"><i data-icon="text"></i>文本分析</button>
+    <button data-page="board"><i data-icon="board"></i>大屏与报告</button>
+    <button data-page="career" id="modeCareer"><i data-icon="sparkle"></i>人才决策</button>
+  </nav>
+  <div class="task-nav">
+    <div class="side-label">核对任务<button id="taskManage" class="icon-btn" aria-label="管理任务" title="管理任务"><i data-icon="settings" data-size="16"></i></button></div>
+    <div id="taskList"></div>
+  </div>
+  <div class="side-bottom">
+    <button class="sample-files" id="sampleFiles">
+      <svg viewBox="0 0 176 72" aria-hidden="true" fill="none">
+        <path d="M0 58c47-11 77 25 126-9s67-17 67-17v52H0Z" fill="#dce5ff"/>
+        <path d="M1 68c44-19 75 14 113-9 27-16 46-15 63-10v30H0Z" fill="#cfdcff"/>
+        <path d="M31 48C14 19 44 13 78 29s73 13 72-12" stroke="#829bfa" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <g transform="rotate(11 103 39)"><rect x="84" y="7" width="42" height="52" rx="5" fill="#7691ff"/><path d="M92 16h12m-12 7h25m-25 7h25m-25 7h12" stroke="#e7edff" stroke-width="2.5" stroke-linecap="round"/></g>
+        <g transform="rotate(-12 75 38)"><rect x="52" y="12" width="44" height="51" rx="5" fill="white" stroke="#a4b7ff"/><path d="M61 22h26v23H61zm0 7h26m-26 8h26m-17-15v23m9-23v23" stroke="#9aafff" stroke-width="1.5"/><path d="M61 22h26v7H61Z" fill="#4267f5"/></g>
+        <circle cx="103" cy="51" r="12.5" fill="#25b39c" stroke="#eef4ff" stroke-width="2"/><path d="m98 51 3.6 3.5 6.5-7" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M33 9v9m-4-4.5h8M143 45v7m-3.5-3.5h7" stroke="#89a2ff" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span><i data-icon="export" data-size="16"></i>下载示例表格</span>
+    </button>
+    <button class="local-status" id="localStatus"><i data-icon="shield"></i><span id="runtime">本地离线模式</span><i data-icon="right" data-size="14"></i></button>
+  </div>
+</aside>
+<div class="main-shell">
+  <header class="appbar">
+    <button class="icon-btn" id="sideToggle" aria-label="切换侧边栏" aria-controls="sidebar"><i data-icon="side" data-size="20"></i></button>
+    <div class="crumb"><span>工作台</span><i data-icon="right" data-size="14"></i><b id="currentPage">名单核对</b></div>
+    <div class="header-actions">
+      <button id="mobileNew" aria-label="新建核对" title="新建核对"><i data-icon="plus"></i>新建</button>
+      <button id="projectOpen" aria-label="打开项目" title="打开项目"><i data-icon="folder"></i><span>打开项目</span></button>
+      <button id="projectSave" aria-label="保存项目" title="保存项目"><i data-icon="save"></i><span>保存项目</span></button>
+      <input type="file" id="projectFile" accept=".json" hidden>
+      <span class="vline"></span>
+      <button class="icon-btn" id="themeToggle" title="切换深浅色" aria-label="切换深浅色"><i data-icon="moon"></i></button>
+      <button class="icon-btn" id="help" title="使用指南" aria-label="使用指南"><i data-icon="question" data-size="20"></i></button>
+    </div>
+  </header>
+  <main class="app">
+  <section id="auditPage" aria-label="名单核对"></section>
+  <section id="careerPage" class="career-page" aria-label="人才需求洞察"></section>
+  <div id="analysisPages">
+  <div class="analysis-title"><h1 id="analysisTitle">数据管理</h1><button class="primary" id="quickAdd"><i data-icon="plus"></i>导入数据</button></div>
+
+  <section class="card pool">
+    <div class="pool-head">
+      <h2>项目数据源 <span class="tagline">选择数据源以切换预览和分析</span></h2>
+      <div class="pool-tools">
+        <button id="startFromPool" class="ghost xs" hidden>用这些表核对</button>
+        <button id="poolClear" class="ghost xs" disabled><i data-icon="trash" data-size="14"></i>清空全部</button>
+      </div>
+    </div>
+    <div class="pool-list" id="poolList">
+      <div class="pool-empty">还没有数据源。拖入多个文件（Excel / CSV / 文本），会在这里列出。</div>
+    </div>
+  </section>
+
+  <section class="card data-only" id="relationCard" style="display:none;">
+    <h2>关联分析 <span class="tagline">将两张表按共同字段关联，或将同结构的表纵向拼接</span></h2>
+    <div class="row rel-row">
+      <div class="ctl relctl"><label>数据源 A（左表）</label><select id="relA"></select></div>
+      <div class="ctl relctl"><label>数据源 B（右表）</label><select id="relB"></select></div>
+      <div class="ctl relctl" id="relKeyWrap" style="display:none;"><label>关联字段</label><select id="relKey"></select></div>
+      <button id="relAnalyze" class="primary">分析关联</button>
+    </div>
+    <div id="relResult" class="hint"></div>
+    <div id="relAction" style="display:none;" class="row">
+      <button id="relDo" class="primary">执行合并并加入数据池</button>
+    </div>
+  </section>
+
+  <div class="steps" id="tableMode">
+    <button class="card charts-only" id="chartEmpty" hidden><i data-icon="upload" data-size="24"></i>选择一张表格开始分析</button>
+    <section class="card ask-card charts-only" id="askCard">
+      <h2><i data-icon="sparkle"></i>智能问数 <span class="tagline">根据问题识别字段并生成图表</span></h2>
+      <div class="ask-row">
+        <input type="text" id="askInput" placeholder="例如：不同城市和人口的关系 / 近半年销售额趋势 / 各城市销售额占比">
+        <button id="askBtn" class="primary">生成图表</button>
+      </div>
+      <div class="ask-examples" id="askExamples">
+        <span class="ask-ex" data-q="不同城市和人口的关系">不同城市和人口的关系</span>
+        <span class="ask-ex" data-q="近半年销售额趋势">近半年销售额趋势</span>
+        <span class="ask-ex" data-q="各城市销售额占比">各城市销售额占比</span>
+        <span class="ask-ex" data-q="销售额排名前10">销售额排名前10</span>
+      </div>
+      <div id="askEcho" class="ask-echo" style="display:none;"></div>
+      <div id="askInsight" class="insight-text ask-insight" style="display:none;"></div>
+      <div class="ask-foot">
+        <span id="llmStatus" class="hint">大模型洞察：请用 start.bat 启动本地服务</span>
+        <button id="llmToggle" class="ghost xs">配置大模型洞察</button>
+      </div>
+      <div id="llmPanel" class="ask-llm" style="display:none;">
+        <p class="llm-disclosure">开启后，问数时会将问题和图表摘要发送至 DeepSeek。请勿用于个人名单或其他敏感数据。</p>
+        <input type="password" id="llmKey" autocomplete="off" placeholder="DeepSeek API Key（保存在本机）">
+        <select id="llmModel">
+          <option value="deepseek-chat">deepseek-chat（快）</option>
+          <option value="deepseek-reasoner">deepseek-reasoner（更深）</option>
+        </select>
+        <button id="llmSave" class="primary xs">保存</button>
+        <button id="llmClear" class="ghost xs">清除</button>
+      </div>
+    </section>
+
+    <section class="card data-only">
+      <h2>导入数据 <span class="tagline">支持不同类型的文件同时导入</span></h2>
+      <div id="drop" class="drop" role="button" tabindex="0">
+        <i data-icon="upload" data-size="26"></i>
+        <b>拖入文件，或点击选择</b>
+        <div class="sub">Excel、CSV、TSV、JSON、TXT、Markdown 或 Word (.docx)</div>
+      </div>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv,.tsv,.json,.txt,.md,.docx" multiple hidden>
+      <div class="filebar">
+        <span id="fileName" class="meta-line">尚未选择文件</span>
+        <label style="font-size:12px;color:var(--dim);margin-left:auto;">编码
+          <select id="encoding">
+            <option value="">自动识别</option>
+            <option value="utf-8">UTF-8</option>
+            <option value="gb18030">GB18030 / GBK</option>
+          </select>
+        </label>
+        <button id="reparse" class="ghost xs" disabled>按所选编码重新解析</button>
+      </div>
+      <details id="extraSources" hidden><summary>更多来源 · 网页、数据库和开放数据</summary>
+      <div id="crawlBar" style="display:none;">
+        <div class="row" style="margin-top:14px;">
+          <input type="text" id="crawlUrl" placeholder="粘贴网页网址，抓取表格或正文（如 example.com）">
+          <button id="crawlBtn" class="primary">抓取网页</button>
+          <button id="crawlCancel" class="ghost" style="display:none;">取消</button>
+        </div>
+        <div id="crawlNote" class="hint">抓取后会自动判断是表格还是正文，并出图或分词。请遵守目标网站的 robots 协议与版权要求。</div>
+      </div>
+      <div id="sourceBar" class="srcbar" style="display:none;">
+        <div class="src-tabs">
+          <button class="src-tab active" type="button" data-src="db">数据库</button>
+          <button class="src-tab" type="button" data-src="openapi">开放数据</button>
+          <button class="src-tab" type="button" data-src="search">AI 数据搜索</button>
+        </div>
+
+        <div class="src-pane" data-src="db">
+          <div class="src-row">
+            <input type="text" id="dbUrl" placeholder="连接串：sqlite:///C:/data/demo.db 或 mysql+pymysql://用户:密码@127.0.0.1:3306/库名">
+            <button id="dbConnectBtn" class="primary" type="button">连接</button>
+          </div>
+          <div class="src-row" id="dbTableRow" style="display:none;">
+            <select id="dbTable"></select>
+            <button id="dbReadBtn" class="primary" type="button">读入数据池</button>
+          </div>
+          <div class="src-note" id="dbNote">支持 SQLite / MySQL / PostgreSQL；只读 SELECT，单次最多 5000 行。</div>
+        </div>
+
+        <div class="src-pane" data-src="openapi" style="display:none;">
+          <div class="src-row">
+            <select id="apiAdapter"></select>
+            <button id="apiBtn" class="primary" type="button">拉取数据</button>
+          </div>
+          <div class="src-row" id="apiParams"></div>
+          <div class="src-note" id="apiNote">内置 Open-Meteo 免 Key 开放数据（天气 / 城市地理信息）。</div>
+        </div>
+
+        <div class="src-pane" data-src="search" style="display:none;">
+          <div class="src-row">
+            <input type="text" id="searchInput" placeholder="想要什么数据？例如「北京未来 7 天天气」">
+            <button id="searchBtn" class="primary" type="button">搜索数据</button>
+          </div>
+          <div class="src-chips" id="searchCandidates"></div>
+          <div class="src-note" id="searchNote">先匹配内置开放数据源；没命中会列出候选并提示人工确认，不会凭空编造数据。</div>
+        </div>
+      </div>
+      </details>
+      <div id="importHint" class="hint" role="status"></div>
+    </section>
+
+    <section class="card data-only">
+      <div class="cardhead"><h2>数据预览与清洗 <span class="tagline">清洗只影响通用分析，名单核对始终读取原表</span></h2>
+        <button class="primary" id="viewCharts" disabled>查看图表<i data-icon="arrow" data-size="16"></i></button></div>
+      <div id="previewEmpty" class="hint">上传文件后，这里会显示表格预览。</div>
+      <div id="previewWrap" style="display:none;">
+        <div class="table-wrap"><table class="preview" id="previewTable"></table></div>
+        <div class="pager">
+          <span id="pageInfo"></span>
+          <span class="btns">
+            <button id="prevPage" class="ghost xs">上一页</button>
+            <button id="nextPage" class="ghost xs">下一页</button>
+          </span>
+        </div>
+        <div class="clean-head">
+          <h3>清洗步骤</h3>
+          <button id="resetChain" class="ghost xs">恢复默认</button>
+        </div>
+        <div class="clean-list" id="cleanList"></div>
+        <div class="hint">取消勾选即可撤销。重复行可能代表多次提交，做次数统计时请保留。</div>
+      </div>
+    </section>
+
+    <section class="card charts-only" id="chartPanel">
+      <h2>图表配置 <span class="tagline">选择推荐图表，或调整字段和聚合方式</span></h2>
+      <div class="rec" id="recBar" style="display:none;">
+        <span class="rec-label">系统推荐：</span>
+        <span id="recChips"></span>
+      </div>
+      <details class="preferences"><summary>个性化推荐设置</summary><div class="rec" id="prefBar">
+        <span class="rec-label">个性化：</span>
+        <span id="prefInfo" class="hint" style="margin:0;">已记录 0 次图表选择（数据少时用规则推荐）</span>
+        <button id="prefReset" class="ghost xs">重置学习</button>
+        <button id="prefExport" class="ghost xs">导出模型</button>
+        <button id="prefImport" class="ghost xs">导入模型</button>
+        <input type="file" id="prefFile" accept=".json" hidden>
+      </div></details>
+      <div class="chart-controls">
+        <div class="ctl"><label>X 轴列</label><select id="xCol"></select></div>
+        <div class="ctl"><label>数值列 Y</label><select id="yCol"></select></div>
+        <div class="ctl" id="zWrap" style="display:none;"><label>第二分类列（热力图）</label><select id="zCol"></select></div>
+        <div class="ctl" id="aggWrap"><label>聚合方式</label>
+          <select id="agg">
+            <option value="sum">求和</option>
+            <option value="avg">平均</option>
+            <option value="count">计数</option>
+            <option value="min">最小</option>
+            <option value="max">最大</option>
+          </select>
+        </div>
+        <div class="ctl" id="limitWrap"><label>最多显示 N 类（0=全部）</label><input type="number" id="topN" min="0" value="0"></div>
+        <div class="ctl"><label>图型</label>
+          <select id="chartType">
+            <option value="bar">柱状图</option>
+            <option value="pie">饼图</option>
+            <option value="line">折线图</option>
+            <option value="area">面积图</option>
+            <option value="scatter">散点图</option>
+            <option value="radar">雷达图</option>
+            <option value="heatmap">热力图</option>
+            <option value="gauge">仪表盘</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <h3 id="chartTitle">图表</h3>
+          <div class="tools">
+            <select id="theme" aria-label="主题" hidden><option value="dark">深色</option><option value="light" selected>浅色</option></select>
+            <select id="palette">
+              <option value="0">配色 · 缤纷</option>
+              <option value="1">配色 · 暖阳</option>
+              <option value="2">配色 · 冷蓝</option>
+              <option value="3">配色 · 青绿</option>
+            </select>
+            <button id="addDash" class="ghost xs" disabled>＋ 加入大屏</button>
+            <button id="anomalyBtn" class="ghost xs" disabled>标出离群点</button>
+            <button id="forecastBtn" class="ghost xs" disabled>趋势预测</button>
+            <button id="exportPng" class="primary xs" disabled>导出 PNG</button>
+            <button id="exportCsv" class="ghost xs" disabled>导出 CSV</button>
+            <button id="exportJson" class="ghost xs" disabled>导出 JSON</button>
+          </div>
+        </div>
+        <div id="chart"></div>
+        <div id="chartHint">上传文件并选择列后，这里会生成图表</div>
+        <div id="detectNote" class="hint" style="display:none;"></div>
+        <div class="insight-box" id="insightBox" style="display:none;">
+          <div class="insight-label">图表解读</div>
+          <div class="insight-text" id="insightText"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card board-only audit-brief">
+      <div><h2><i data-icon="audit"></i>核对进度汇报 <span id="briefName"></span></h2>
+        <p id="briefStatus"></p><p class="muted">投屏和简报仅含汇总数与组号。有组不足 5 条时会隐藏分组明细。</p></div>
+      <div><button id="briefPresent" class="primary"><i data-icon="board"></i>进度大屏</button>
+        <button id="briefDownload"><i data-icon="export"></i>导出简报</button></div>
+    </section>
+    <section class="card board-only">
+      <h2>通用数据大屏 <span class="tagline">分析项目数据源，可能展示原始字段和文本。名单进度请用上方的进度大屏。</span></h2>
+      <div class="dash-toolbar">
+        <button id="genDash" class="primary">生成智能大屏</button>
+        <button id="presentBtn" class="ghost xs">演示模式</button>
+        <button id="openStage" class="ghost xs" disabled>全屏大屏</button>
+        <button id="genReport" class="ghost xs">生成洞察报告</button>
+        <button id="exportDashHtml" class="ghost xs" disabled>导出 HTML 报告</button>
+        <button id="saveTpl" class="ghost xs" disabled>保存模板</button>
+        <select id="tplList"><option value="">加载模板…</option></select>
+        <button id="loadTpl" class="ghost xs" disabled>加载</button>
+        <button id="delTpl" class="ghost xs" disabled>删除模板</button>
+        <button id="clearDash" class="ghost xs" disabled>清空大屏</button>
+      </div>
+      <div class="dash-grid" id="dashGrid"><div class="dash-empty">还没有图表，点上面「＋ 加入大屏」把当前图加进来</div></div>
+    </section>
+
+    <section class="card board-only" id="reportCard" style="display:none;">
+      <h2>洞察报告 <span class="tagline">当前项目的分析快照</span></h2>
+      <div class="dash-toolbar">
+        <button id="reportMd" class="primary xs">导出 Markdown</button>
+        <button id="reportHtml" class="ghost xs">导出 HTML</button>
+        <button id="reportClose" class="ghost xs">收起报告</button>
+      </div>
+      <div class="dash-grid" id="reportGrid"></div>
+    </section>
+  </div>
+
+  <div id="textMode" style="display:none">
+    <div class="tlayout">
+      <div class="tcol-left">
+        <section class="card">
+          <h2><span class="stepno">1</span> 文本内容 <span class="tagline">粘贴文本，或上传 txt / md / docx（可多选做聚类）</span></h2>
+          <textarea id="textInput" placeholder="把文本粘贴到这里，或上传本地 txt / md / csv / json / docx 文件…"></textarea>
+          <div class="row">
+            <label class="filebtn">上传文件<input type="file" id="textFile" accept=".txt,.md,.csv,.json,.docx" multiple hidden></label>
+            <button id="textSample" class="ghost">载入模拟反馈</button>
+            <button id="textClear" class="ghost">清空</button>
+          </div>
+          <button id="textAnalyze" class="primary block">开始分析</button>
+          <div id="textFileNote" class="hint"></div>
+        </section>
+
+        <section class="card">
+          <h2><span class="stepno">2</span> 提取参数</h2>
+          <div class="ctl"><label>候选词上限 <b id="wordTopNVal">60</b></label><input type="range" id="wordTopN" min="10" max="120" step="5" value="60"></div>
+          <div class="ctl"><label>最低词频 <b id="minCountVal">1</b></label><input type="range" id="minCount" min="1" max="10" step="1" value="1"></div>
+          <div class="ctl"><label>最短词长 <b id="minLenVal">2</b></label><input type="range" id="minLen" min="1" max="4" step="1" value="2"></div>
+          <label class="check"><input type="checkbox" id="usePos" checked> 用词性过滤虚词、标点、数词</label>
+        </section>
+
+        <section class="card">
+          <h2><span class="stepno">3</span> 手动干预</h2>
+          <div class="row">
+            <input type="text" id="addWord" placeholder="补充关键词，如 低空经济">
+            <input type="number" id="addWeight" class="mini" min="1" placeholder="权重">
+            <button id="addBtn" class="primary">添加</button>
+          </div>
+          <div class="row">
+            <input type="text" id="blockWord" placeholder="屏蔽不想出现的词">
+            <button id="blockBtn" class="ghost">屏蔽</button>
+          </div>
+          <div id="blockList" class="tags"></div>
+        </section>
+
+        <details class="card">
+          <summary>4 · 停用词表 / 行业词典</summary>
+          <p class="hint">一行一个词。停用词会被直接剔除；行业词典让新词、人名、机构名被完整切出，修改后点「保存并重新分析」生效。</p>
+          <label class="lbl">停用词表</label>
+          <textarea id="stopText" class="small"></textarea>
+          <label class="lbl">行业词典（自定义词）</label>
+          <textarea id="dictText" class="small" placeholder="低空经济&#10;专精特新&#10;具身智能"></textarea>
+          <div class="row">
+            <button id="applyDict" class="ghost">保存并重新分析</button>
+            <button id="resetDict" class="ghost">恢复默认停用词</button>
+            <button id="exportDict" class="ghost">导出词典</button>
+            <button id="importDict" class="ghost">导入词典</button>
+          </div>
+          <input type="file" id="dictFile" accept=".txt,.json" hidden>
+        </details>
+      </div>
+
+      <div class="tcol-right">
+        <section class="card" id="textInsightCard" style="display:none;">
+          <h2>图文解读</h2>
+          <div class="insight-text" id="textInsight"></div>
+        </section>
+
+        <section class="card">
+          <div class="cardhead">
+            <h2>关键词排行 <span id="sentimentBadge" class="stat"></span></h2>
+            <div class="row tight">
+              <select id="kwMetric"><option value="count">按词频</option><option value="weight">按 TF-IDF</option></select>
+            </div>
+          </div>
+          <div id="kwChart" class="kwchart"></div>
+          <div class="table-wrap" style="max-height:220px"><table class="preview" id="kwTable"></table></div>
+        </section>
+
+        <section class="card">
+          <div class="cardhead">
+            <h2>候选关键词 <span id="wordStat" class="stat"></span></h2>
+            <div class="row tight">
+              <button id="selAll" class="ghost xs">全选</button>
+              <button id="selNone" class="ghost xs">全不选</button>
+              <button id="selInv" class="ghost xs">反选</button>
+              <button id="resetW" class="ghost xs">重置权重</button>
+            </div>
+          </div>
+          <div id="wordList" class="wordlist"><div class="empty">先在左侧粘贴文本并点击「开始分析」</div></div>
+        </section>
+
+        <section class="card">
+          <div class="cardhead">
+            <h2>词云预览</h2>
+            <div class="row tight">
+              <select id="cloudPalette"><option value="0">配色 · 缤纷</option><option value="1">配色 · 暖阳</option><option value="2">配色 · 冷蓝</option><option value="3">配色 · 青绿</option></select>
+              <select id="cloudShape"><option value="circle">圆形</option><option value="square">方形</option><option value="diamond">菱形</option><option value="star">星形</option></select>
+              <button id="cloudPng" class="primary xs">导出 PNG</button>
+              <button id="cloudCsv" class="ghost xs">导出词表</button>
+            </div>
+          </div>
+          <div class="canvas-wrap"><canvas id="cloud"></canvas><div id="cloudHint" class="canvas-hint">尚未生成词云</div></div>
+        </section>
+
+        <section class="card" id="clusterCard" style="display:none">
+          <h2>主题聚类（多篇文本）</h2>
+          <div id="clusterBox"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <footer><span>本地处理文件。网页、开放数据和第三方大模型功能需联网。</span><span>数览</span></footer>
+  </div>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<div id="stage" class="stage" style="display:none;">
+  <div class="stage-bg"></div>
+  <header class="stage-head">
+    <div class="stage-brand">
+      <span class="stage-dot"></span>
+      <h2 id="stageTitle">智能数据大屏</h2>
+      <span class="stage-sub" id="stageSub"></span>
+    </div>
+    <div class="stage-actions">
+      <button id="stagePlay" class="ghost xs">▶ 自动轮播</button>
+      <button id="stageFull" class="ghost xs">⛶ 全屏</button>
+      <button id="stageExport" class="ghost xs">导出 HTML</button>
+      <button id="stageBack" class="primary xs">← 返回工作台</button>
+    </div>
+  </header>
+  <div class="stage-grid" id="stageGrid"></div>
+</div>
+
+<script src="vendor/echarts.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/dataset.js"></script>
+<script src="js/parse-core.js"></script>
+<script src="js/analyze.js"></script>
+<script src="js/ml.js"></script>
+<script src="js/clean.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/personal.js"></script>
+<script src="js/export.js"></script>
+<script src="js/import.js"></script>
+<script src="js/pool.js"></script>
+<script src="js/project.js"></script>
+<script src="js/relate.js"></script>
+<script src="js/insight.js"></script>
+<script src="js/forecast.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/report.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/reconcile.js"></script>
+<script src="js/audit-files.js"></script>
+<script src="js/audit-names.js"></script>
+<script src="js/audit-board.js"></script>
+<script src="js/main.js"></script>
+<script src="vendor/segmentit.js"></script>
+<script src="vendor/wordcloud2.min.js"></script>
+<script src="vendor/mammoth.browser.min.js"></script>
+<script src="js/nlp.js"></script>
+<script src="js/text.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/ask.js"></script>
+<script src="js/sources.js"></script>
+<script src="js/career.js"></script>
+<script src="js/audit.js"></script>
+<script src="js/audit-view.js"></script>
+<script src="js/audit-review.js"></script>
+<script src="js/audit-wizard.js"></script>
+<script src="js/workspace.js"></script>
+</body>
+</html>
